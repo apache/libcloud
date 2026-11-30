@@ -439,6 +439,7 @@ class PowerDNSDriver(DNSDriver):
         else:
             hostname = record.zone.hostname(name)
         type = record.type if type is None else type
+        data = record.data if data is None else data
         if self._pdns_version() == 4:
             hostname = record.fqdn if name == record.name else record.zone.fqdn(name)
         if self._pdns_version() == 3:

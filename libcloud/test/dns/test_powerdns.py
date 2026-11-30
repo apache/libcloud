@@ -185,6 +185,24 @@ class PowerDNSTestCase(LibcloudTestCase):
         self.assertEqual(payload["rrsets"][0]["name"], "www.example.com")
         self.assertEqual(payload["rrsets"][1]["name"], "www.example.com")
 
+    def test_update_record_ttl_only_preserves_existing_content(self):
+        record = Record(
+            id=None,
+            name="www",
+            data="192.0.2.1",
+            type=RecordType.A,
+            zone=self.test_zone,
+            driver=self.driver,
+            extra={},
+        )
+
+        updated = self.driver.update_record(record, extra={"ttl": 600})
+
+        payload = PowerDNSMockHttp.history.pop().json
+        self.assertEqual(payload["rrsets"][-1]["records"][0]["content"], "192.0.2.1")
+        self.assertEqual(updated.data, "192.0.2.1")
+        self.assertEqual(updated.ttl, 600)
+
     def test_v4_uses_rooted_names_for_all_record_operations(self):
         self.driver.api_root = "/api/v1"
         with patch.object(self.driver.connection, "request", return_value=Mock()) as request:
