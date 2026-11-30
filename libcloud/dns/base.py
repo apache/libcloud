@@ -720,13 +720,20 @@ class DNSDriver(BaseDriver):
     @staticmethod
     def to_default_id(zone, name, type):
         prefix = zone.prefix(name)
-        # Preserve a relative label which happens to equal the zone name.
-        # Its fully-qualified input is otherwise indistinguishable from the
-        # zone apex after normalization, and the resulting ID would not round-trip.
-        if prefix and zone.domain and prefix.casefold() == zone.domain.casefold():
-            normalized_name = name.rstrip(".")
+        # Preserve a relative name ending in the zone domain. Its fully-qualified
+        # input is otherwise indistinguishable from a shorter name after
+        # normalization, and the resulting ID would not round-trip.
+        if prefix and zone.domain:
             zone_domain = zone.domain.rstrip(".")
-            if normalized_name.casefold() == f"{zone_domain}.{zone_domain}".casefold():
+            prefix_matches_domain = (
+                prefix.casefold() == zone_domain.casefold()
+                or prefix.casefold().endswith(f".{zone_domain}".casefold())
+            )
+            normalized_name = name.rstrip(".")
+            if (
+                prefix_matches_domain
+                and normalized_name.casefold() == f"{prefix}.{zone_domain}".casefold()
+            ):
                 prefix = f"{prefix}.{zone_domain}."
         return "{}:{}".format(type, prefix)
 

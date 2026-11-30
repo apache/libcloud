@@ -256,6 +256,7 @@ class BaseTestCase(unittest.TestCase):
             ("mail.example.com", "MX", "MX:mail"),
             ("mail.example.com.", "MX", "MX:mail"),
             ("example.com.example.com.", "A", "A:example.com.example.com."),
+            ("www.example.com.example.com.", "A", "A:www.example.com.example.com."),
         ]
         for rname, rtype, rexpect in data:
             rid = self.driver.to_default_id(self.master_zone, rname, rtype)
@@ -272,6 +273,7 @@ class BaseTestCase(unittest.TestCase):
             ("MX:mail.example.com", "mail", "MX"),
             ("MX:mail.example.com.", "mail", "MX"),
             ("A:example.com.example.com.", "example.com", "A"),
+            ("A:www.example.com.example.com.", "www.example.com", "A"),
         ]
         for rid, rname, rtype in data:
             rparts = self.driver.from_default_id(self.master_zone, rid)
