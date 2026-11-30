@@ -18,7 +18,7 @@ import sys
 import unittest
 
 from libcloud.test import MockHttp
-from libcloud.dns.base import Record
+from libcloud.dns.base import Zone, Record
 from libcloud.dns.types import RecordType, ZoneDoesNotExistError, RecordDoesNotExistError
 from libcloud.utils.py3 import httplib
 from libcloud.test.secrets import DNS_PARAMS_ROUTE53
@@ -64,6 +64,7 @@ class Route53Tests(unittest.TestCase):
 
         record = records[1]
         self.assertEqual(record.name, "www")
+        self.assertEqual(record.fqdn, "www.t.com.")
         self.assertEqual(record.id, "A:www")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.data, "208.111.35.173")
@@ -342,6 +343,22 @@ class Route53Tests(unittest.TestCase):
             self.assertEqual(e.zone_id, zone.id)
         else:
             self.fail("Exception was not thrown")
+
+    def test_delete_record_with_dotted_relative_name(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=0, driver=self.driver)
+        record = Record(
+            id="A:www.t.com",
+            name="www.t.com.t.com",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+            ttl=60,
+            extra={"ttl": 60, "_multi_value": False},
+        )
+        self.driver.delete_record(record)
+        xml = Route53MockHttp.history.pop().body.decode()
+        self.assertIn("<Name>www.t.com.t.com</Name>", xml)
 
     def test_delete_record(self):
         zone = self.driver.list_zones()[0]

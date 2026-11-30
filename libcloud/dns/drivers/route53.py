@@ -272,7 +272,7 @@ class Route53DNSDriver(DNSDriver):
             if r.extra.get("_multi_value", False) and r.extra.get("_other_records", []):
                 self._delete_multi_value_record(record=r)
             else:
-                batch = [("DELETE", r.name, r.type, r.data, r.extra)]
+                batch = [("DELETE", r.hostname, r.type, r.data, r.extra)]
                 self._post_changeset(record.zone, batch)
         except InvalidChangeBatch:
             raise RecordDoesNotExistError(value="", driver=self, record_id=r.id)
@@ -393,14 +393,14 @@ class Route53DNSDriver(DNSDriver):
         for r in zone.list_records():
             if r.type in (RecordType.NS, RecordType.SOA):
                 continue
-            deletions.append(("DELETE", r.name, r.type, r.data, r.extra))
+            deletions.append(("DELETE", r.hostname, r.type, r.data, r.extra))
 
         if deletions:
             self._post_changeset(zone, deletions)
 
     def _update_single_value_record(self, record, name=None, type=None, data=None, extra=None):
         batch = [
-            ("DELETE", record.name, record.type, record.data, record.extra),
+            ("DELETE", record.hostname, record.type, record.data, record.extra),
             ("CREATE", name, type, data, extra),
         ]
 
@@ -567,7 +567,6 @@ class Route53DNSDriver(DNSDriver):
 
     def _to_record(self, elem, zone, index=0):
         name = findtext(element=elem, xpath="Name", namespace=NAMESPACE)
-        name = name[: -len(zone.domain) - 1]
 
         type = self._string_to_record_type(
             findtext(element=elem, xpath="Type", namespace=NAMESPACE)

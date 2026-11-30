@@ -138,7 +138,11 @@ class GoogleDNSDriver(DNSDriver):
         parts = self.from_default_id(zone, record_id)
 
         params = {
-            "name": zone.fqdn(parts.name),
+            "name": (
+                "{}.{}.".format(parts.name, zone.domain)
+                if parts.name
+                else "{}.".format(zone.domain)
+            ),
             "type": parts.type,
         }
 

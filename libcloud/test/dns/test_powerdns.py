@@ -15,6 +15,7 @@
 import sys
 import json
 import unittest
+from unittest.mock import Mock, patch
 
 from libcloud.test import MockHttp, LibcloudTestCase
 from libcloud.dns.base import Zone, Record
@@ -168,6 +169,48 @@ class PowerDNSTestCase(LibcloudTestCase):
         self.assertEqual(record.data, "127.0.0.1")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.ttl, 300)
+
+    def test_update_record_without_name_keeps_existing_hostname(self):
+        record = Record(
+            id=None,
+            name="www",
+            data="192.0.2.1",
+            type=RecordType.A,
+            zone=self.test_zone,
+            driver=self.driver,
+            extra={},
+        )
+        self.driver.update_record(record, data="192.0.2.2", extra={"ttl": 300})
+        payload = PowerDNSMockHttp.history.pop().json
+        self.assertEqual(payload["rrsets"][0]["name"], "www.example.com")
+        self.assertEqual(payload["rrsets"][1]["name"], "www.example.com")
+
+    def test_v4_uses_rooted_names_for_all_record_operations(self):
+        self.driver.api_root = "/api/v1"
+        with patch.object(self.driver.connection, "request", return_value=Mock()) as request:
+            self.driver.create_record(
+                name="www.example.com.",
+                zone=self.test_zone,
+                type=RecordType.A,
+                data="192.0.2.2",
+                extra={"ttl": 300},
+            )
+            create_payload = json.loads(request.call_args.kwargs["data"])
+            self.assertEqual(create_payload["rrsets"][0]["name"], "www.example.com.")
+
+            self.driver.update_record(
+                record=self.test_record,
+                name="www.example.com.",
+                type=RecordType.A,
+                data="192.0.2.3",
+                extra={"ttl": 300},
+            )
+            update_payload = json.loads(request.call_args.kwargs["data"])
+            self.assertEqual(update_payload["rrsets"][0]["name"], "www.example.com.")
+
+            self.driver.delete_record(self.test_record)
+            delete_payload = json.loads(request.call_args.kwargs["data"])
+            self.assertEqual(delete_payload["rrsets"][0]["name"], "example.com.")
 
     def test_update_zone(self):
         with self.assertRaises(NotImplementedError):

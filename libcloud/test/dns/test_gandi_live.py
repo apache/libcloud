@@ -16,6 +16,7 @@
 import sys
 import json
 import unittest
+from unittest.mock import patch
 
 from libcloud.dns.base import Zone, Record
 from libcloud.dns.types import (
@@ -39,6 +40,7 @@ class GandiLiveTests(unittest.TestCase):
         GandiLiveDNSDriver.connectionCls.conn_class = GandiLiveMockHttp
         GandiLiveMockHttp.type = None
         GandiLiveMockHttp.history.clear()
+        GandiLiveMockHttp.last_body = {}
         self.driver = GandiLiveDNSDriver(*DNS_GANDI_LIVE)
         self.test_zone = Zone(
             id="example.com",
@@ -151,8 +153,10 @@ class GandiLiveTests(unittest.TestCase):
 
         self.assertEqual(len(records), 3)
         record = records[0]
-        self.assertEqual(record.id, "A:@")
-        self.assertEqual(record.name, "@")
+        self.assertEqual(record.id, "A:")
+        self.assertEqual(record.name, "")
+        self.assertEqual(record.hostname, "example.com")
+        self.assertEqual(record.fqdn, "example.com.")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.data, "127.0.0.1")
         record = records[1]
@@ -195,6 +199,31 @@ class GandiLiveTests(unittest.TestCase):
         self.assertEqual(record.name, "alice")
         self.assertEqual(record.type, RecordType.AAAA)
         self.assertEqual(record.data, "::1")
+
+    def test_create_apex_record(self):
+        self.driver.create_record("example.com", self.test_zone, "A", "192.0.2.1")
+        self.assertEqual(GandiLiveMockHttp.last_body["rrset_name"], "@")
+
+    def test_create_record_named_like_zone_round_trips(self):
+        record = self.driver.create_record(
+            "example.com.example.com.", self.test_zone, "A", "192.0.2.2"
+        )
+        self.assertEqual(GandiLiveMockHttp.last_body["rrset_name"], "example.com")
+        self.assertEqual(record.name, "example.com")
+        self.assertEqual(record.id, "A:example.com.example.com.")
+        self.assertEqual(self.driver.from_default_id(self.test_zone, record.id).name, record.name)
+
+        with patch.object(self.driver.connection, "request") as request:
+            self.driver.update_record(record, None, None, "192.0.2.3", None)
+            self.assertEqual(
+                request.call_args.kwargs["action"],
+                "/api/v5/domains/example.com/records/example.com/A",
+            )
+            self.driver.delete_record(record)
+            self.assertEqual(
+                request.call_args.kwargs["action"],
+                "/api/v5/domains/example.com/records/example.com/A",
+            )
 
     def test_create_record_doesnt_throw_if_ttl_is_not_provided(self):
         record = self.driver.create_record("alice", self.test_zone, "AAAA", "::1")
@@ -303,6 +332,13 @@ class GandiLiveTests(unittest.TestCase):
         self.assertEqual(records[1].type, RecordType.AAAA)
         self.assertEqual(records[1].data, "::2")
 
+    def test_ex_create_multivalue_apex_uses_at_name(self):
+        records = self.driver.ex_create_multi_value_record(
+            "example.com", self.test_zone, "A", ["192.0.2.3", "192.0.2.4"]
+        )
+        self.assertEqual(GandiLiveMockHttp.last_body["rrset_name"], "@")
+        self.assertEqual([record.name for record in records], ["", ""])
+
     def test_update_multivalue_record(self):
         record = self.driver.get_record(self.test_zone.id, "MX:lists")
         updated = self.driver.update_record(
@@ -326,6 +362,7 @@ class GandiLiveTests(unittest.TestCase):
 class GandiLiveMockHttp(BaseGandiLiveMockHttp):
     fixtures = DNSFileFixtures("gandi_live")
     keep_history = True
+    last_body = {}
 
     def _json_api_v5_domains_get(self, method, url, body, headers):
         body = self.fixtures.load("list_zones.json")
@@ -393,6 +430,7 @@ class GandiLiveMockHttp(BaseGandiLiveMockHttp):
         return (httplib.OK, body, {}, httplib.responses[httplib.OK])
 
     def _json_api_v5_domains_example_com_records_post(self, method, url, body, headers):
+        GandiLiveMockHttp.last_body = json.loads(body)
         body = self.fixtures.load("create_record.json")
         return (
             httplib.OK,

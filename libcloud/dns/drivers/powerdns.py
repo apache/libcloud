@@ -187,6 +187,8 @@ class PowerDNSDriver(DNSDriver):
             raise ValueError("PowerDNS requires a ttl value for every record")
 
         hostname = zone.hostname(name)
+        if self._pdns_version() == 4:
+            hostname = zone.fqdn(name)
         if self._pdns_version() == 3:
             record = {
                 "content": data,
@@ -307,7 +309,10 @@ class PowerDNSDriver(DNSDriver):
             self.ex_server,
             record.zone.id,
         )
-        payload = {"rrsets": [{"name": record.name, "type": record.type, "changetype": "DELETE"}]}
+        record_name = record.hostname
+        if self._pdns_version() == 4:
+            record_name = record.fqdn
+        payload = {"rrsets": [{"name": record_name, "type": record.type, "changetype": "DELETE"}]}
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="PATCH")
         except BaseHTTPError:
@@ -399,7 +404,7 @@ class PowerDNSDriver(DNSDriver):
         response = self.connection.request(action=action, method="GET")
         return self._to_zones(response)
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -428,7 +433,14 @@ class PowerDNSDriver(DNSDriver):
         if extra is None or extra.get("ttl", None) is None:
             raise ValueError("PowerDNS requires a ttl value for every record")
 
-        hostname = record.zone.hostname(name)
+        if name is None or name == record.name:
+            name = record.name
+            hostname = record.hostname
+        else:
+            hostname = record.zone.hostname(name)
+        type = record.type if type is None else type
+        if self._pdns_version() == 4:
+            hostname = record.fqdn if name == record.name else record.zone.fqdn(name)
         if self._pdns_version() == 3:
             updated_record = {
                 "content": data,
@@ -482,7 +494,7 @@ class PowerDNSDriver(DNSDriver):
             raise e
         return Record(
             id=None,
-            name=name,
+            name=record.hostname if name == record.name else name,
             data=data,
             type=type,
             zone=record.zone,

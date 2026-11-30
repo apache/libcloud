@@ -84,6 +84,9 @@ class BaseTestCase(unittest.TestCase):
             self.assertEqual(zone.hostname(sub), "sub.example.com")
             self.assertEqual(zone.fqdn(sub), "sub.example.com.")
 
+        self.assertEqual(zone.prefix("www.EXAMPLE.COM."), "www")
+        self.assertEqual(zone.prefix("EXAMPLE.COM."), "")
+
     def test_zone_helpers_without_domain(self):
         zone = Zone(id="zone-id", domain=None, type=None, ttl=None, driver=self.driver)
         self.assertIsNone(zone.domain)
@@ -133,6 +136,17 @@ class BaseTestCase(unittest.TestCase):
             self.assertEqual(r2.name, "sub")
             self.assertEqual(r2.hostname, "sub.example.com")
             self.assertEqual(r2.fqdn, "sub.example.com.")
+
+        relative_name = Record(
+            id=None,
+            name="example.com.example.com.",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=self.master_zone,
+            driver=self.driver,
+        )
+        self.assertEqual(relative_name.name, "example.com")
+        self.assertEqual(relative_name.fqdn, "example.com.example.com.")
 
     def test_export_zone_to_bind_format_slave_should_throw(self):
         zone = Zone(id=1, domain="example.com", type="slave", ttl=900, driver=self.driver)
@@ -241,6 +255,7 @@ class BaseTestCase(unittest.TestCase):
             ("mail", "MX", "MX:mail"),
             ("mail.example.com", "MX", "MX:mail"),
             ("mail.example.com.", "MX", "MX:mail"),
+            ("example.com.example.com.", "A", "A:example.com.example.com."),
         ]
         for rname, rtype, rexpect in data:
             rid = self.driver.to_default_id(self.master_zone, rname, rtype)
@@ -256,6 +271,7 @@ class BaseTestCase(unittest.TestCase):
             ("MX:mail", "mail", "MX"),
             ("MX:mail.example.com", "mail", "MX"),
             ("MX:mail.example.com.", "mail", "MX"),
+            ("A:example.com.example.com.", "example.com", "A"),
         ]
         for rid, rname, rtype in data:
             rparts = self.driver.from_default_id(self.master_zone, rid)

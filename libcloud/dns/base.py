@@ -146,10 +146,10 @@ class Zone:
         rooted_subname = subname.endswith(".")
         name = subname.rstrip(".")
 
-        if name == domain:
+        if name.casefold() == domain.casefold():
             return ""
 
-        if name.endswith(f".{domain}"):
+        if name.casefold().endswith(f".{domain}".casefold()):
             return name[: -(len(domain) + 1)]
 
         if rooted_subname:
@@ -304,7 +304,9 @@ class Record:
     @property
     def hostname(self):
         """Return the complete hostname, including domain, for this record."""
-        return self.zone.hostname(self.name)
+        if self.zone.domain is None:
+            return self.name
+        return f"{self.name}.{self.zone.domain}" if self.name else self.zone.domain
 
     @property
     def fqdn(self):
@@ -312,7 +314,8 @@ class Record:
         Return the traditional fully qualified domain name, including full-stop
         trailing dot, for this record.
         """
-        return self.zone.fqdn(self.name)
+        hostname = self.hostname
+        return f"{hostname}." if hostname else hostname
 
     def __repr__(self):
         # type: () -> str
@@ -717,6 +720,14 @@ class DNSDriver(BaseDriver):
     @staticmethod
     def to_default_id(zone, name, type):
         prefix = zone.prefix(name)
+        # Preserve a relative label which happens to equal the zone name.
+        # Its fully-qualified input is otherwise indistinguishable from the
+        # zone apex after normalization, and the resulting ID would not round-trip.
+        if prefix and zone.domain and prefix.casefold() == zone.domain.casefold():
+            normalized_name = name.rstrip(".")
+            zone_domain = zone.domain.rstrip(".")
+            if normalized_name.casefold() == f"{zone_domain}.{zone_domain}".casefold():
+                prefix = f"{prefix}.{zone_domain}."
         return "{}:{}".format(type, prefix)
 
     @classmethod

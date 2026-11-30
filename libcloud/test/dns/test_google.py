@@ -102,6 +102,14 @@ class GoogleTests(GoogleTestCase):
         self.assertEqual(record.type, "A")
         self.assertEqual(record.zone.id, "example-com")
 
+    def test_get_record_id_round_trips_relative_name_matching_zone(self):
+        GoogleDNSMockHttp.type = "FILTER_ZONES"
+        zone = self.driver.get_zone("example-com")
+        record_id = "A:example.com.example.com."
+        self.driver.get_record(zone.id, record_id)
+        sent = GoogleDNSMockHttp.history.pop()
+        self.assertEqual(sent.query["name"].pop(), "example.com.example.com.")
+
     def test_get_record_zone_does_not_exist(self):
         GoogleDNSMockHttp.type = "ZONE_DOES_NOT_EXIST"
 

@@ -282,6 +282,17 @@ class CloudFlareDNSDriverTestCase(unittest.TestCase):
         self.assertEqual(updated_record.data, "127.0.0.4")
         self.assertEqual(updated_record.extra["proxied"], True)
 
+    def test_update_record_apex_without_name(self):
+        zone = self.driver.list_zones()[0]
+        record = zone.list_records()[0]
+        self.assertEqual(record.name, "")
+
+        self.driver.update_record(record=record, data="192.0.2.2")
+
+        sent = CloudFlareMockHttp.history.pop()
+        self.assertEqual(sent.method, "PUT")
+        self.assertEqual(sent.json["name"], "example.com")
+
     def test_update_record_with_property_that_cant_be_updated(self):
         zone = self.driver.list_zones()[0]
         record = zone.list_records()[0]

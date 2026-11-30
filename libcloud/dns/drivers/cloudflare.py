@@ -379,7 +379,7 @@ class CloudFlareDNSDriver(DNSDriver):
         content, data = self._normalize_record_data_for_api(type=type, data=data)
         body = {
             "type": record.type if type is None else type,
-            "name": record.name if name is None else name,
+            "name": record.hostname if name is None else name,
             "content": content,
             "extra": record.extra or {},
         }
