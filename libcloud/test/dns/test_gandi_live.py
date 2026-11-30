@@ -16,6 +16,7 @@
 import sys
 import json
 import unittest
+from unittest.mock import patch
 
 from libcloud.dns.base import Zone, Record
 from libcloud.dns.types import (
@@ -38,6 +39,8 @@ class GandiLiveTests(unittest.TestCase):
     def setUp(self):
         GandiLiveDNSDriver.connectionCls.conn_class = GandiLiveMockHttp
         GandiLiveMockHttp.type = None
+        GandiLiveMockHttp.history.clear()
+        GandiLiveMockHttp.last_body = {}
         self.driver = GandiLiveDNSDriver(*DNS_GANDI_LIVE)
         self.test_zone = Zone(
             id="example.com",
@@ -76,6 +79,11 @@ class GandiLiveTests(unittest.TestCase):
 
     def test_list_zones(self):
         zones = self.driver.list_zones()
+
+        sent = GandiLiveMockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api/v5/domains")
+
         self.assertEqual(len(zones), 2)
         zone = zones[0]
         self.assertEqual(zone.id, "example.com")
@@ -90,18 +98,47 @@ class GandiLiveTests(unittest.TestCase):
 
     def test_create_zone(self):
         zone = self.driver.create_zone("example.org", extra={"name": "Example"})
+
+        # [0] /api/v5/domains (create)
+        # [1] /api/v5/domains/example.org (modify)
+        sent = GandiLiveMockHttp.history.pop(0)
+        self.assertEqual(sent.method, "POST")
+        self.assertEqual(sent.url, "/api/v5/zones")
+        self.assertEqual(sent.json["name"], "Example")
+        sent = GandiLiveMockHttp.history.pop()
+        self.assertEqual(sent.method, "PATCH")
+        self.assertEqual(sent.url, "/api/v5/domains/example.org")
+        self.assertEqual(sent.json["zone_uuid"], "54321")
+
         self.assertEqual(zone.id, "example.org")
         self.assertEqual(zone.domain, "example.org")
         self.assertEqual(zone.extra["zone_uuid"], "54321")
 
     def test_create_zone_without_name(self):
         zone = self.driver.create_zone("example.org")
+
+        # [0] /api/v5/domains (create)
+        # [1] /api/v5/domains/example.org (modify)
+        sent = GandiLiveMockHttp.history.pop(0)
+        self.assertEqual(sent.method, "POST")
+        self.assertEqual(sent.url, "/api/v5/zones")
+        self.assertEqual(sent.json["name"], "example.org zone")
+        sent = GandiLiveMockHttp.history.pop()
+        self.assertEqual(sent.method, "PATCH")
+        self.assertEqual(sent.url, "/api/v5/domains/example.org")
+        self.assertEqual(sent.json["zone_uuid"], "54321")
+
         self.assertEqual(zone.id, "example.org")
         self.assertEqual(zone.domain, "example.org")
         self.assertEqual(zone.extra["zone_uuid"], "54321")
 
     def test_get_zone(self):
         zone = self.driver.get_zone("example.com")
+
+        sent = GandiLiveMockHttp.history.pop(0)
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api/v5/domains/example.com")
+
         self.assertEqual(zone.id, "example.com")
         self.assertEqual(zone.type, "master")
         self.assertEqual(zone.domain, "example.com")
@@ -109,10 +146,17 @@ class GandiLiveTests(unittest.TestCase):
 
     def test_list_records(self):
         records = self.driver.list_records(self.test_zone)
+
+        sent = GandiLiveMockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api/v5/domains/example.com/records")
+
         self.assertEqual(len(records), 3)
         record = records[0]
-        self.assertEqual(record.id, "A:@")
-        self.assertEqual(record.name, "@")
+        self.assertEqual(record.id, "A:")
+        self.assertEqual(record.name, "")
+        self.assertEqual(record.hostname, "example.com")
+        self.assertEqual(record.fqdn, "example.com.")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.data, "127.0.0.1")
         record = records[1]
@@ -128,6 +172,11 @@ class GandiLiveTests(unittest.TestCase):
 
     def test_get_record(self):
         record = self.driver.get_record(self.test_zone.id, "A:bob")
+
+        sent = GandiLiveMockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api/v5/domains/example.com/records/bob/A")
+
         self.assertEqual(record.id, "A:bob")
         self.assertEqual(record.name, "bob")
         self.assertEqual(record.type, RecordType.A)
@@ -137,10 +186,44 @@ class GandiLiveTests(unittest.TestCase):
         record = self.driver.create_record(
             "alice", self.test_zone, "AAAA", "::1", extra={"ttl": 400}
         )
+
+        sent = GandiLiveMockHttp.history.pop()
+        self.assertEqual(sent.method, "POST")
+        self.assertEqual(sent.url, "/api/v5/domains/example.com/records")
+        self.assertEqual(sent.json["rrset_name"], "alice")
+        self.assertEqual(sent.json["rrset_type"], "AAAA")
+        self.assertIn("::1", sent.json["rrset_values"])
+        self.assertEqual(sent.json["rrset_ttl"], 400)
+
         self.assertEqual(record.id, "AAAA:alice")
         self.assertEqual(record.name, "alice")
         self.assertEqual(record.type, RecordType.AAAA)
         self.assertEqual(record.data, "::1")
+
+    def test_create_apex_record(self):
+        self.driver.create_record("example.com", self.test_zone, "A", "192.0.2.1")
+        self.assertEqual(GandiLiveMockHttp.last_body["rrset_name"], "@")
+
+    def test_create_record_named_like_zone_round_trips(self):
+        record = self.driver.create_record(
+            "example.com.example.com.", self.test_zone, "A", "192.0.2.2"
+        )
+        self.assertEqual(GandiLiveMockHttp.last_body["rrset_name"], "example.com")
+        self.assertEqual(record.name, "example.com")
+        self.assertEqual(record.id, "A:example.com.example.com.")
+        self.assertEqual(self.driver.from_default_id(self.test_zone, record.id).name, record.name)
+
+        with patch.object(self.driver.connection, "request") as request:
+            self.driver.update_record(record, None, None, "192.0.2.3", None)
+            self.assertEqual(
+                request.call_args.kwargs["action"],
+                "/api/v5/domains/example.com/records/example.com/A",
+            )
+            self.driver.delete_record(record)
+            self.assertEqual(
+                request.call_args.kwargs["action"],
+                "/api/v5/domains/example.com/records/example.com/A",
+            )
 
     def test_create_record_doesnt_throw_if_ttl_is_not_provided(self):
         record = self.driver.create_record("alice", self.test_zone, "AAAA", "::1")
@@ -168,6 +251,13 @@ class GandiLiveTests(unittest.TestCase):
         record = self.driver.update_record(
             self.test_record, "bob", RecordType.A, "192.168.0.2", {"ttl": 500}
         )
+
+        sent = GandiLiveMockHttp.history.pop()
+        self.assertEqual(sent.method, "PUT")
+        self.assertEqual(sent.url, "/api/v5/domains/example.com/records/bob/A")
+        self.assertIn("192.168.0.2", sent.json["rrset_values"])
+        self.assertEqual(sent.json["rrset_ttl"], 500)
+
         self.assertEqual(record.id, "A:bob")
         self.assertEqual(record.name, "bob")
         self.assertEqual(record.type, RecordType.A)
@@ -175,6 +265,11 @@ class GandiLiveTests(unittest.TestCase):
 
     def test_delete_record(self):
         success = self.driver.delete_record(self.test_record)
+
+        sent = GandiLiveMockHttp.history.pop()
+        self.assertEqual(sent.method, "DELETE")
+        self.assertEqual(sent.url, "/api/v5/domains/example.com/records/bob/A")
+
         self.assertTrue(success)
 
     def test_export_bind(self):
@@ -237,6 +332,13 @@ class GandiLiveTests(unittest.TestCase):
         self.assertEqual(records[1].type, RecordType.AAAA)
         self.assertEqual(records[1].data, "::2")
 
+    def test_ex_create_multivalue_apex_uses_at_name(self):
+        records = self.driver.ex_create_multi_value_record(
+            "example.com", self.test_zone, "A", ["192.0.2.3", "192.0.2.4"]
+        )
+        self.assertEqual(GandiLiveMockHttp.last_body["rrset_name"], "@")
+        self.assertEqual([record.name for record in records], ["", ""])
+
     def test_update_multivalue_record(self):
         record = self.driver.get_record(self.test_zone.id, "MX:lists")
         updated = self.driver.update_record(
@@ -259,6 +361,8 @@ class GandiLiveTests(unittest.TestCase):
 
 class GandiLiveMockHttp(BaseGandiLiveMockHttp):
     fixtures = DNSFileFixtures("gandi_live")
+    keep_history = True
+    last_body = {}
 
     def _json_api_v5_domains_get(self, method, url, body, headers):
         body = self.fixtures.load("list_zones.json")
@@ -326,6 +430,7 @@ class GandiLiveMockHttp(BaseGandiLiveMockHttp):
         return (httplib.OK, body, {}, httplib.responses[httplib.OK])
 
     def _json_api_v5_domains_example_com_records_post(self, method, url, body, headers):
+        GandiLiveMockHttp.last_body = json.loads(body)
         body = self.fixtures.load("create_record.json")
         return (
             httplib.OK,

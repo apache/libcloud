@@ -32,6 +32,8 @@ __all__ = [
     "RcodeZeroDNSDriver",
 ]
 
+# FIXME: v1 API is deprecated. The default v2 API remains supported.
+
 
 class RcodeZeroResponse(JsonResponse):
     def success(self):

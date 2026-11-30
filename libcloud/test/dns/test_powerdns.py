@@ -15,6 +15,7 @@
 import sys
 import json
 import unittest
+from unittest.mock import Mock, patch
 
 from libcloud.test import MockHttp, LibcloudTestCase
 from libcloud.dns.base import Zone, Record
@@ -28,6 +29,7 @@ class PowerDNSTestCase(LibcloudTestCase):
     def setUp(self):
         PowerDNSDriver.connectionCls.conn_class = PowerDNSMockHttp
         PowerDNSMockHttp.type = None
+        PowerDNSMockHttp.history.clear()
         self.driver = PowerDNSDriver("testsecret")
 
         self.test_zone = Zone(
@@ -40,7 +42,7 @@ class PowerDNSTestCase(LibcloudTestCase):
         )
         self.test_record = Record(
             id=None,
-            name="",
+            name="example.com",
             data="192.0.2.1",
             type=RecordType.A,
             zone=self.test_zone,
@@ -55,8 +57,19 @@ class PowerDNSTestCase(LibcloudTestCase):
             data="192.0.5.4",
             extra={"ttl": 86400},
         )
+
+        sent = PowerDNSMockHttp.history.pop()
+        self.assertEqual(sent.method, "PATCH")
+        self.assertEqual(sent.url, "/servers/localhost/zones/example.com.")
+        rrset = sent.json["rrsets"]
+        self.assertEqual(len(rrset), 1)
+        self.assertEqual(rrset[0]["name"], "newrecord.example.com")
+        self.assertEqual(rrset[0]["type"], "A")
+        self.assertEqual(rrset[0]["records"][0]["content"], "192.0.5.4")
+        self.assertEqual(rrset[0]["changetype"], "REPLACE")
+
         self.assertIsNone(record.id)
-        self.assertEqual(record.name, "newrecord.example.com")
+        self.assertEqual(record.hostname, "newrecord.example.com")
         self.assertEqual(record.data, "192.0.5.4")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.ttl, 86400)
@@ -64,6 +77,12 @@ class PowerDNSTestCase(LibcloudTestCase):
     def test_create_zone(self):
         extra = {"nameservers": ["ns1.example.org", "ns2.example.org"]}
         zone = self.driver.create_zone("example.org", extra=extra)
+
+        sent = PowerDNSMockHttp.history.pop()
+        self.assertEqual(sent.method, "POST")
+        self.assertEqual(sent.url, "/servers/localhost/zones")
+        self.assertEqual(sent.json["name"], "example.org")
+
         self.assertEqual(zone.id, "example.org.")
         self.assertEqual(zone.domain, "example.org")
         self.assertIsNone(zone.type)
@@ -75,12 +94,21 @@ class PowerDNSTestCase(LibcloudTestCase):
     def test_delete_zone(self):
         self.assertTrue(self.test_zone.delete())
 
+        sent = PowerDNSMockHttp.history.pop()
+        self.assertEqual(sent.method, "DELETE")
+        self.assertEqual(sent.url, "/servers/localhost/zones/example.com.")
+
     def test_get_record(self):
         with self.assertRaises(NotImplementedError):
             self.driver.get_record("example.com.", "12345")
 
     def test_get_zone(self):
         zone = self.driver.get_zone("example.com.")
+
+        sent = PowerDNSMockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/servers/localhost/zones/example.com.")
+
         self.assertEqual(zone.id, "example.com.")
         self.assertEqual(zone.domain, "example.com")
         self.assertIsNone(zone.type)
@@ -92,10 +120,20 @@ class PowerDNSTestCase(LibcloudTestCase):
 
     def test_list_records(self):
         records = self.driver.list_records(self.test_zone)
+
+        sent = PowerDNSMockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/servers/localhost/zones/example.com.")
+
         self.assertEqual(len(records), 4)
 
     def test_list_zones(self):
         zones = self.driver.list_zones()
+
+        sent = PowerDNSMockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/servers/localhost/zones")
+
         self.assertEqual(zones[0].id, "example.com.")
         self.assertEqual(zones[0].domain, "example.com")
         self.assertIsNone(zones[0].type)
@@ -113,11 +151,84 @@ class PowerDNSTestCase(LibcloudTestCase):
             data="127.0.0.1",
             extra={"ttl": 300},
         )
+
+        sent = PowerDNSMockHttp.history.pop()
+        self.assertEqual(sent.method, "PATCH")
+        self.assertEqual(sent.url, "/servers/localhost/zones/example.com.")
+        rrset = sent.json["rrsets"]
+        self.assertEqual(len(rrset), 2)
+        self.assertEqual(rrset[0]["name"], "example.com")
+        self.assertEqual(rrset[0]["changetype"], "DELETE")
+        self.assertEqual(rrset[1]["name"], "newrecord.example.com")
+        self.assertEqual(rrset[1]["type"], "A")
+        self.assertEqual(rrset[1]["records"][0]["content"], "127.0.0.1")
+        self.assertEqual(rrset[1]["changetype"], "REPLACE")
+
         self.assertIsNone(record.id)
-        self.assertEqual(record.name, "newrecord.example.com")
+        self.assertEqual(record.hostname, "newrecord.example.com")
         self.assertEqual(record.data, "127.0.0.1")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.ttl, 300)
+
+    def test_update_record_without_name_keeps_existing_hostname(self):
+        record = Record(
+            id=None,
+            name="www",
+            data="192.0.2.1",
+            type=RecordType.A,
+            zone=self.test_zone,
+            driver=self.driver,
+            extra={},
+        )
+        self.driver.update_record(record, data="192.0.2.2", extra={"ttl": 300})
+        payload = PowerDNSMockHttp.history.pop().json
+        self.assertEqual(payload["rrsets"][0]["name"], "www.example.com")
+        self.assertEqual(payload["rrsets"][1]["name"], "www.example.com")
+
+    def test_update_record_ttl_only_preserves_existing_content(self):
+        record = Record(
+            id=None,
+            name="www",
+            data="192.0.2.1",
+            type=RecordType.A,
+            zone=self.test_zone,
+            driver=self.driver,
+            extra={},
+        )
+
+        updated = self.driver.update_record(record, extra={"ttl": 600})
+
+        payload = PowerDNSMockHttp.history.pop().json
+        self.assertEqual(payload["rrsets"][-1]["records"][0]["content"], "192.0.2.1")
+        self.assertEqual(updated.data, "192.0.2.1")
+        self.assertEqual(updated.ttl, 600)
+
+    def test_v4_uses_rooted_names_for_all_record_operations(self):
+        self.driver.api_root = "/api/v1"
+        with patch.object(self.driver.connection, "request", return_value=Mock()) as request:
+            self.driver.create_record(
+                name="www.example.com.",
+                zone=self.test_zone,
+                type=RecordType.A,
+                data="192.0.2.2",
+                extra={"ttl": 300},
+            )
+            create_payload = json.loads(request.call_args.kwargs["data"])
+            self.assertEqual(create_payload["rrsets"][0]["name"], "www.example.com.")
+
+            self.driver.update_record(
+                record=self.test_record,
+                name="www.example.com.",
+                type=RecordType.A,
+                data="192.0.2.3",
+                extra={"ttl": 300},
+            )
+            update_payload = json.loads(request.call_args.kwargs["data"])
+            self.assertEqual(update_payload["rrsets"][0]["name"], "www.example.com.")
+
+            self.driver.delete_record(self.test_record)
+            delete_payload = json.loads(request.call_args.kwargs["data"])
+            self.assertEqual(delete_payload["rrsets"][0]["name"], "example.com.")
 
     def test_update_zone(self):
         with self.assertRaises(NotImplementedError):
@@ -147,6 +258,7 @@ class PowerDNSTestCase(LibcloudTestCase):
 
 class PowerDNSMockHttp(MockHttp):
     fixtures = DNSFileFixtures("powerdns")
+    keep_history = True
     base_headers = {"content-type": "application/json"}
 
     def _servers_localhost_zones(self, method, url, body, headers):
