@@ -64,6 +64,8 @@ def read_in_chunks(iterator, chunk_size=None, fill_size=False, yield_empty=False
                 chunk = b(get_data(*args))
                 if len(chunk) > 0:
                     data += chunk
+                elif get_data is next:
+                    continue
                 else:
                     empty = True
             except StopIteration:
@@ -109,22 +111,7 @@ def exhaust_iterator(iterator):
     :rtype ``str``
     :return Data returned by the iterator.
     """
-    data = b("")
-
-    try:
-        chunk = b(next(iterator))
-    except StopIteration:
-        chunk = b("")
-
-    while len(chunk) > 0:
-        data += chunk
-
-        try:
-            chunk = b(next(iterator))
-        except StopIteration:
-            chunk = b("")
-
-    return data
+    return b("").join(b(chunk) for chunk in iterator)
 
 
 def guess_file_mime_type(file_path):
