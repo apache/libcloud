@@ -21,6 +21,7 @@ import shutil
 import platform
 import tempfile
 import unittest
+import threading
 import multiprocessing
 from unittest import mock
 
@@ -64,6 +65,15 @@ class PickleableAcquireLockInSubprocess:
                 success.value = 1
         else:
             raise ValueError("Invalid pid")
+
+
+class PickleableAcquireLockAfterFork:
+    def __call__(self, path, result):
+        try:
+            with LockLocalStorage(path, timeout=0.1):
+                result.value = 1
+        except LibcloudError as exc:
+            result.value = 2 if "Failed to acquire IPC lock" in str(exc) else 3
 
 
 class LocalTests(unittest.TestCase):
@@ -139,6 +149,61 @@ class LocalTests(unittest.TestCase):
 
         self.assertEqual(bool(success_1.value), True, "Check didn't pass")
         self.assertEqual(bool(success_2.value), True, "Second check didn't pass")
+
+    @unittest.skipIf(platform.system().lower() == "windows", "Unsupported on Windows")
+    def test_lock_local_storage_serializes_separate_instances(self):
+        path = os.path.join(self.key, "shared-object")
+        first_lock = LockLocalStorage(path)
+        second_lock = LockLocalStorage(path, timeout=0.1)
+        result = []
+
+        def acquire_second_lock():
+            try:
+                with second_lock:
+                    result.append("acquired")
+            except LibcloudError as exc:
+                result.append(str(exc))
+
+        with first_lock:
+            with LockLocalStorage(os.path.join(self.key, "other-object")):
+                pass
+            worker = threading.Thread(target=acquire_second_lock)
+            worker.start()
+            worker.join(timeout=3)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(len(result), 1)
+            self.assertIn("Failed to acquire thread lock", result[0])
+
+        with second_lock:
+            self.assertTrue(second_lock.thread_lock.locked())
+
+    @unittest.skipUnless("fork" in multiprocessing.get_all_start_methods(), "Requires fork")
+    def test_lock_local_storage_after_fork(self):
+        context = multiprocessing.get_context("fork")
+        result = context.Value("i", 0)
+        path = os.path.join(self.key, "forked-object")
+        with LockLocalStorage(path):
+            worker = context.Process(target=PickleableAcquireLockAfterFork(), args=(path, result))
+            worker.start()
+            worker.join(timeout=3)
+            if worker.is_alive():
+                worker.terminate()
+                worker.join()
+                self.fail("Forked child did not finish acquiring the lock")
+            self.assertEqual(worker.exitcode, 0)
+            self.assertEqual(result.value, 2)
+
+    def test_lock_local_storage_keeps_thread_lock_until_ipc_release(self):
+        lock = LockLocalStorage(os.path.join(self.key, "release-order"))
+
+        def release_ipc_lock():
+            self.assertTrue(lock.thread_lock.locked())
+
+        with mock.patch.object(lock.ipc_lock, "release", side_effect=release_ipc_lock):
+            with lock:
+                pass
+        lock.ipc_lock.release()
+        self.assertFalse(lock.thread_lock.locked())
 
     def test_lock_local_storage_releases_thread_lock_on_ipc_failure(self):
         for error in (None, OSError("lock unavailable"), KeyboardInterrupt()):
