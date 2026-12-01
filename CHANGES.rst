@@ -131,6 +131,11 @@ Compute
 Storage
 ~~~~~~~
 
+- [Local] Serialize uploads to the same object across threads by sharing the
+  thread lock between lock instances and releasing it after the IPC lock.
+  (GITHUB-2250)
+  [Khushal Dangar - @khushalx]
+
 - [Local Storage] Delete the partially written file when ``download_object_range``
   fails and ``delete_on_failure`` is set.
   (GITHUB-2223)

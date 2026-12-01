@@ -18,9 +18,9 @@ Provides storage driver for working with local filesystem
 """
 
 import os
-import time
 import errno
 import shutil
+import weakref
 import tempfile
 import threading
 from hashlib import sha256
@@ -48,6 +48,18 @@ except ImportError:
 
 
 IGNORE_FOLDERS = [".lock", ".hash"]
+_THREAD_LOCKS = weakref.WeakValueDictionary()
+_THREAD_LOCKS_LOCK = threading.Lock()
+
+
+def _reset_thread_locks() -> None:
+    global _THREAD_LOCKS_LOCK
+    _THREAD_LOCKS.clear()
+    _THREAD_LOCKS_LOCK = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_thread_locks)
 
 
 class NoOpLockLocalStorage:
@@ -80,21 +92,13 @@ class LockLocalStorage:
         # NOTE: fasteners.InterProcess lock has no guarantees regards usage by
         # multiple threads in a single process which means we also need to
         # use threading.lock for that purpose
-        self.thread_lock = threading.Lock()
+        with _THREAD_LOCKS_LOCK:
+            self.thread_lock = _THREAD_LOCKS.setdefault(path, threading.Lock())
         self.ipc_lock = fasteners.InterProcessLock(self.ipc_lock_path)
 
     def __enter__(self):
         lock_acquire_timeout = self.lock_acquire_timeout
-        start_time = int(time.time())
-        end_time = start_time + lock_acquire_timeout
-
-        while int(time.time()) < end_time:
-            # pylint: disable=assignment-from-no-return
-            success = self.thread_lock.acquire(blocking=False)
-            # enable: disable=assignment-from-no-return
-
-            if success:
-                break
+        success = self.thread_lock.acquire(timeout=lock_acquire_timeout)
 
         if not success:
             raise LibcloudError(
@@ -115,11 +119,12 @@ class LockLocalStorage:
             raise
 
     def __exit__(self, type, value, traceback):
-        if self.thread_lock.locked():
-            self.thread_lock.release()
-
-        if self.ipc_lock.exists():
-            self.ipc_lock.release()
+        try:
+            if self.ipc_lock.exists():
+                self.ipc_lock.release()
+        finally:
+            if self.thread_lock.locked():
+                self.thread_lock.release()
 
         if value is not None:
             raise value
