@@ -131,6 +131,11 @@ Compute
 Storage
 ~~~~~~~
 
+- Preserve data after empty chunks in stream iterators, including compressed
+  uploads, in ``read_in_chunks`` and ``exhaust_iterator``.
+  (GITHUB-2252)
+  [Khushal Dangar - @khushalx]
+
 - [Local Storage] Delete the partially written file when ``download_object_range``
   fails and ``delete_on_failure`` is set.
   (GITHUB-2223)

@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import sys
+import zlib
 import random
 import socket
 import string
@@ -224,6 +225,27 @@ class TestUtils(unittest.TestCase):
             self.assertEqual(result, b("a") * 10)
         self.assertEqual(chunk_count, 200)
 
+    def test_read_in_chunks_empty_chunks(self):
+        for fill_size in (False, True):
+            chunks = iter([b"", b"hello", b"", b"world", b""])
+            output = libcloud.utils.files.read_in_chunks(chunks, chunk_size=4, fill_size=fill_size)
+            self.assertEqual(b"".join(output), b"helloworld")
+
+    def test_compressed_iterator_with_empty_chunks(self):
+        payload = b"first row\nsecond row\nthird row\n"
+        compressor = zlib.compressobj()
+        chunks = [compressor.compress(row) for row in payload.splitlines(keepends=True)]
+        chunks.append(compressor.flush())
+        self.assertIn(b"", chunks)
+
+        for fill_size in (False, True):
+            output = b"".join(
+                libcloud.utils.files.read_in_chunks(iter(chunks), chunk_size=4, fill_size=fill_size)
+            )
+            self.assertEqual(zlib.decompress(output), payload)
+        output = libcloud.utils.files.exhaust_iterator(iter(chunks))
+        self.assertEqual(zlib.decompress(output), payload)
+
     def test_read_in_chunks_large_iterator_batches(self):
         def iterator():
             for x in range(0, 10):
@@ -357,6 +379,10 @@ class TestUtils(unittest.TestCase):
         iterator = StringIO(data)
         result = libcloud.utils.files.exhaust_iterator(iterator=iterator)
         self.assertEqual(result, b(data))
+
+    def test_exhaust_iterator_empty_chunks(self):
+        for chunks in ([b"", b"hello", b"", b"world", b""], ["", "hello", "", "world", ""]):
+            self.assertEqual(libcloud.utils.files.exhaust_iterator(iter(chunks)), b"helloworld")
 
     def test_exhaust_iterator_empty_iterator(self):
         data = ""
