@@ -8,6 +8,12 @@ Changes in Apache Libcloud 4.0.0
 Common
 ~~~~~~
 
+- Preserve explicit UTC (``Z``) in ISO 8601 timestamps when a non-UTC or
+  ``None`` fallback timezone is supplied. The fallback now applies only to
+  timestamps without a timezone.
+  (GITHUB-2254)
+  [khushalx - @khushalx]
+
 - Remove obsolete Dimension Data (Compute, Backup, and Load Balancer) and
   Internet Solutions (Compute) drivers, along with their associated documentation
   and tests.

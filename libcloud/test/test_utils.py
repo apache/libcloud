@@ -21,6 +21,7 @@ import os.path
 import platform
 import unittest
 import warnings
+from datetime import timedelta
 from itertools import chain
 
 import pytest
@@ -30,6 +31,7 @@ from libcloud.utils.py3 import StringIO, b, bchr, urlquote, hexadigits
 from libcloud.utils.misc import get_driver, set_driver, get_secure_random_string
 from libcloud.common.types import LibcloudError
 from libcloud.compute.types import Provider
+from libcloud.utils.iso8601 import UTC, FixedOffset, parse_date, parse_timezone
 from libcloud.utils.publickey import (
     get_pubkey_comment,
     get_pubkey_ssh2_fingerprint,
@@ -61,6 +63,27 @@ def show_warning(msg, cat, fname, lno, file=None, line=None):
 
 
 original_func = warnings.showwarning
+
+
+class Iso8601TimezoneTests(unittest.TestCase):
+    def test_explicit_utc_ignores_default_timezone(self):
+        for default in (FixedOffset(5, 30, "+05:30"), FixedOffset(-4, 0, "-04:00"), None):
+            with self.subTest(default=default):
+                self.assertIs(parse_timezone("Z", default_timezone=default), UTC)
+                timestamp = parse_date("2026-12-01T12:34:56Z", default_timezone=default)
+                self.assertEqual(timestamp.utcoffset(), timedelta(0))
+
+    def test_missing_timezone_uses_default(self):
+        for default in (FixedOffset(5, 30, "+05:30"), None):
+            with self.subTest(default=default):
+                timestamp = parse_date("2026-12-01T12:34:56", default_timezone=default)
+                self.assertIs(timestamp.tzinfo, default)
+
+    def test_explicit_offset_ignores_default_timezone(self):
+        timestamp = parse_date(
+            "2026-12-01T12:34:56-03:30", default_timezone=FixedOffset(5, 30, "+05:30")
+        )
+        self.assertEqual(timestamp.utcoffset(), -timedelta(hours=3, minutes=30))
 
 
 class TestUtils(unittest.TestCase):
