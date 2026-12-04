@@ -100,12 +100,20 @@ class DigitalOcean_v2_NodeDriver(DigitalOcean_v2_BaseDriver, DigitalOceanNodeDri
 
     EX_CREATE_ATTRIBUTES = ["backups", "ipv6", "private_networking", "tags", "ssh_keys"]
 
-    def list_images(
-        self,
-        location=None,
-    ):
+    def list_images(self, location=None):
+        """
+        List images available in the given location, or all images if it is omitted.
+
+        :param location: Location at which to list images.
+        :type location: :class:`.NodeLocation`
+
+        :rtype: ``list`` of :class:`.NodeImage`
+        """
         data = self._paginated_request("/v2/images", "images")
-        return list(map(self._to_image, data))
+        images = [self._to_image(image) for image in data]
+        if location is not None:
+            images = [image for image in images if location.id in image.extra["regions"]]
+        return images
 
     def list_key_pairs(self):
         """
@@ -742,7 +750,7 @@ class DigitalOcean_v2_NodeDriver(DigitalOcean_v2_BaseDriver, DigitalOceanNodeDri
             "distribution": data["distribution"],
             "public": data["public"],
             "slug": data["slug"],
-            "regions": data["regions"],
+            "regions": data.get("regions") or [],
             "min_disk_size": data["min_disk_size"],
             "created_at": data["created_at"],
         }
