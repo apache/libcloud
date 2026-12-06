@@ -17,6 +17,7 @@
 import os
 import sys
 import tempfile
+import posixpath
 from unittest.mock import Mock, MagicMock, call, patch
 
 from libcloud import _init_once
@@ -719,7 +720,7 @@ class ParamikoSSHClientTests(LibcloudTestCase):
         result = client.put(path="path2.txt", contents="foo bar 2", chmod=466, mode="a")
         self.assertEqual(result, "/mock/cwd/path2.txt")
 
-        calls = [call(".")]
+        calls = [call(None), call(".")]
         mock_sftp_client.chdir.assert_has_calls(calls, any_order=False)
 
         calls = [
@@ -751,7 +752,7 @@ class ParamikoSSHClientTests(LibcloudTestCase):
         calls = [call("/"), call("test"), call("remote")]
         mock_sftp_client.chdir.assert_has_calls(calls, any_order=False)
 
-        mock_sftp_client.putfo.assert_called_once_with(mock_fo, "/test/remote/path.txt")
+        mock_sftp_client.putfo.assert_called_once_with(mock_fo, "path.txt")
 
         calls = [call("path.txt"), call().chmod(455), call().close()]
         mock_sftp_client.file.assert_has_calls(calls, any_order=False)
@@ -774,13 +775,39 @@ class ParamikoSSHClientTests(LibcloudTestCase):
         result = client.putfo(path="path2.txt", fo=mock_fo, chmod=466)
         self.assertEqual(result, "/mock/cwd/path2.txt")
 
-        calls = [call(".")]
+        calls = [call(None), call(".")]
         mock_sftp_client.chdir.assert_has_calls(calls, any_order=False)
 
         mock_sftp_client.putfo.assert_called_once_with(mock_fo, "path2.txt")
 
         calls = [call("path2.txt"), call().chmod(466), call().close()]
         mock_sftp_client.file.assert_has_calls(calls, any_order=False)
+
+    def test_put_and_putfo_relative_path_in_subdirectory(self):
+        conn_params = {"hostname": "dummy.host.org", "username": "ubuntu"}
+        client = ParamikoSSHClient(**conn_params)
+        client.client = Mock()
+        client.sftp_client = FakeSFTPClient(home="/home/ubuntu")
+
+        # An absolute upload leaves the reused SFTP client in /etc/app, which
+        # must not affect the relative uploads that follow.
+        result = client.put(path="/etc/app/app.cfg", contents="cfg")
+        self.assertEqual(result, "/etc/app/app.cfg")
+
+        result = client.put(path=".ssh/authorized_keys", contents="key")
+        self.assertEqual(result, "/home/ubuntu/.ssh/authorized_keys")
+
+        result = client.putfo(path="conf/app.cfg", fo=StringIO("cfg"))
+        self.assertEqual(result, "/home/ubuntu/conf/app.cfg")
+
+        self.assertEqual(
+            sorted(client.sftp_client.files),
+            [
+                "/etc/app/app.cfg",
+                "/home/ubuntu/.ssh/authorized_keys",
+                "/home/ubuntu/conf/app.cfg",
+            ],
+        )
 
     def test_get_sftp_client(self):
         conn_params = {"hostname": "dummy.host.org", "username": "ubuntu"}
@@ -834,6 +861,56 @@ class ParamikoSSHClientTests(LibcloudTestCase):
 
         self.assertEqual(mock_client.open_sftp.call_count, 0)
         self.assertRaisesRegex(Exception, "Fatal exception", client._get_sftp_client)
+
+
+class FakeSFTPClient:
+    """
+    Minimal stand-in for paramiko.SFTPClient that tracks the working directory
+    the same way: None until chdir() is called, and relative paths resolved
+    against it.
+    """
+
+    def __init__(self, home):
+        self.home = home
+        self.cwd = None
+        self.files = {}
+
+    def _resolve(self, path):
+        if path.startswith("/"):
+            return posixpath.normpath(path)
+        return posixpath.normpath(posixpath.join(self.cwd or self.home, path))
+
+    def chdir(self, path=None):
+        self.cwd = None if path is None else self._resolve(path)
+
+    def getcwd(self):
+        return self.cwd
+
+    def mkdir(self, path):
+        pass
+
+    def file(self, path, mode="r"):
+        file_path = self._resolve(path)
+        files = self.files
+        files.setdefault(file_path, "")
+
+        class FakeFile:
+            def write(self, data):
+                files[file_path] += data
+
+            def chmod(self, mode):
+                pass
+
+            def close(self):
+                pass
+
+        return FakeFile()
+
+    def putfo(self, fo, path):
+        self.files[self._resolve(path)] = fo.read()
+
+    def listdir(self, path="."):
+        return []
 
 
 class ShellOutSSHClientTests(LibcloudTestCase):

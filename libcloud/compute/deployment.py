@@ -196,10 +196,10 @@ class ScriptDeployment(Deployment):
         """
         self.name = cast(str, self.name)
         file_path = client.put(path=self.name, chmod=int("755", 8), contents=self.script)
-        # Prepend cwd if user specified a relative path
+        # put() returns the full path of the uploaded file, which also covers
+        # relative paths that include directories, e.g. "scripts/run.sh"
         if self.name and (self.name[0] not in ["/", "\\"] and not re.match(r"^\w\:.*$", file_path)):
-            base_path = os.path.dirname(file_path)
-            name = os.path.join(base_path, self.name)
+            name = file_path
         elif self.name and (self.name[0] == "\\" or re.match(r"^\w\:.*$", file_path)):
             # Absolute Windows path
             name = file_path
