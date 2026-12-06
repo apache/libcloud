@@ -53,6 +53,11 @@ Common
 Compute
 ~~~~~~~
 
+- [SSH] Fix ``ShellOutSSHClient.run()`` returning the command's standard output in
+  place of its standard error.
+  (#2259)
+  [Abed Alawiyeh - @abedalawieh]
+
 - [OVH] Remove the static location mapping and use the location code returned
   by the API as both the location ID and name, avoiding failures for codes not
   known to Libcloud.
