@@ -489,6 +489,23 @@ class NetworkingUtilsTestCase(unittest.TestCase):
             self.assertEqual(result, incremented_ip)
 
 
+@pytest.mark.parametrize(
+    "fraction, microsecond",
+    [
+        ("5", 500000),
+        ("123456", 123456),
+        ("1234567", 123456),
+        # These used to come out one microsecond short through float rounding
+        ("000249", 249),
+        ("000251", 251),
+        ("000493", 493),
+    ],
+)
+def test_parse_date_fraction(fraction, microsecond):
+    parsed = parse_date("2020-01-01T00:00:00.%sZ" % fraction)
+    assert parsed.microsecond == microsecond
+
+
 class TestPublicKeyUtils(unittest.TestCase):
     PUBKEY = (
         "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDOfbWSXOlqvYjZmRO84/lIoV4gvuX+"
