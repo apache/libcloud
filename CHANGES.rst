@@ -73,6 +73,12 @@ Common
 Compute
 ~~~~~~~
 
+- [SSH] Fix ``ParamikoSSHClient.run()`` dropping a multi-byte UTF-8 character
+  from the command output when it was split between two reads from the
+  channel.
+  (#2260)
+  [Abed Alawiyeh - @abedalawieh]
+
 - [OVH] Remove the static location mapping and use the location code returned
   by the API as both the location ID and name, avoiding failures for codes not
   known to Libcloud.
