@@ -15,6 +15,7 @@
 import sys
 import json
 import unittest
+from unittest import mock
 
 from libcloud.test import MockHttp, LibcloudTestCase
 from libcloud.dns.base import Zone, Record
@@ -57,6 +58,22 @@ class RcodeZeroDNSTestCase(LibcloudTestCase):
         self.assertEqual(record.data, "192.0.5.4")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.ttl, 86400)
+
+    def test_update_record_with_omitted_fields_preserves_existing_values(self):
+        self.driver.list_records = lambda zone: []
+        with mock.patch.object(self.driver.connection, "request") as request:
+            updated = self.driver.update_record(self.test_record, extra={"ttl": 600})
+
+        self.assertEqual(updated.name, self.test_record.name)
+        self.assertEqual(updated.type, self.test_record.type)
+        self.assertEqual(updated.data, self.test_record.data)
+        self.assertEqual(updated.ttl, 600)
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(request.call_args.kwargs["method"], "PATCH")
+        self.assertEqual(payload[0]["name"], "example.at.")
+        self.assertEqual(payload[0]["type"], "A")
+        self.assertEqual(payload[0]["records"], [{"content": "192.0.2.1"}])
 
     def test_create_zone(self):
         extra = {"masters": ["193.0.2.2"]}

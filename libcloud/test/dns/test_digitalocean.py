@@ -161,9 +161,11 @@ class DigitalOceanDNSTests(LibcloudTestCase):
         self.assertEqual(record.name, "www.example.com")
 
         DigitalOceanDNSMockHttp.type = "UPDATE"
-        self.driver.update_record(record, data="192.0.2.2")
+        updated = self.driver.update_record(record)
         sent = DigitalOceanDNSMockHttp.history.pop()
         self.assertEqual(sent.json["name"], "www.example.com")
+        self.assertEqual(sent.json["data"], record.data)
+        self.assertEqual(updated.data, record.data)
 
     def test_delete_zone(self):
         zone = self.driver.get_zone("testdomain")

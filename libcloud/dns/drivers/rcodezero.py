@@ -413,7 +413,7 @@ class RcodeZeroDNSDriver(DNSDriver):
 
         return self._to_zones(response.object["data"])
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -435,11 +435,13 @@ class RcodeZeroDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
 
+        name = record.name if name is None else name
+        type = record.type if type is None else type
+        data = record.data if data is None else data
+        extra = record.extra if extra is None else extra
         action = "{}/zones/{}/rrsets".format(self.api_root, record.zone.id)
 
-        payload = self._to_patchrequest(
-            record.zone.id, record, name, type, data, record.extra, "update"
-        )
+        payload = self._to_patchrequest(record.zone.id, record, name, type, data, extra, "update")
 
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="PATCH")

@@ -222,13 +222,12 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
 
         :rtype: :class:`Record`
         """
+        updated_data = record.data if data is None else data
         params = {
             "type": record.type,
             "name": "@" if record.name == "" else record.name,
-            "data": data,
+            "data": updated_data,
         }
-        if data is None:
-            params["data"] = record.data
         if extra:
             try:
                 params["priority"] = extra["priority"]
@@ -256,11 +255,11 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
             id=res.object["domain_record"]["id"],
             name=res.object["domain_record"]["name"],
             type=record.type,
-            data=data,
+            data=updated_data,
             zone=record.zone,
             ttl=res.object["domain_record"].get("ttl", None),
             driver=self,
-            extra=extra,
+            extra=record.extra if extra is None else extra,
         )
 
     def delete_zone(self, zone):
