@@ -181,6 +181,12 @@ class NsOneDNSDriver(DNSDriver):
                 raise e
         record = self._to_record(item=response.parse_body(), zone=zone)
 
+        expected_type = self._string_to_record_type(parts.type)
+        if record.name != parts.name or record.type != expected_type:
+            raise RecordDoesNotExistError(
+                value="record not found", driver=self, record_id=record_id
+            )
+
         return record
 
     def delete_record(self, record):

@@ -102,7 +102,10 @@ class RcodeZeroDNSTestCase(LibcloudTestCase):
             ],
         }
 
+        listed_zones = []
+
         def list_apex_records(zone):
+            listed_zones.append(zone)
             return self.driver._to_records([rrset], zone)
 
         self.driver.list_records = list_apex_records
@@ -118,6 +121,8 @@ class RcodeZeroDNSTestCase(LibcloudTestCase):
 
         self.assertEqual(payload[0]["changetype"], "update")
         self.assertEqual(payload[0]["records"], [{"content": "192.0.2.2", "disabled": False}])
+        self.assertEqual(len(listed_zones), 1)
+        self.assertEqual(listed_zones[0].domain, self.test_zone.domain)
 
     def test_create_apex_record_with_none_name_builds_apex_rrset(self):
         self.driver.list_records = lambda zone: []

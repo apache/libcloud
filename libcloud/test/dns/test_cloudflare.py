@@ -305,6 +305,8 @@ class CloudFlareDNSDriverTestCase(unittest.TestCase):
         sent = CloudFlareMockHttp.history.pop()
         self.assertEqual(sent.method, "POST")
         self.assertEqual(sent.json["name"], "example.com")
+        self.assertEqual(sent.json["content"], "aspmx.l.google.com")
+        self.assertEqual(sent.json["priority"], 10)
 
     def test_update_apex_with_explicit_empty_name_and_top_level_attributes(self):
         zone = self.driver.list_zones()[0]
@@ -317,6 +319,14 @@ class CloudFlareDNSDriverTestCase(unittest.TestCase):
         self.assertEqual(sent.json["proxied"], True)
         self.assertEqual(sent.json["ttl"], 120)
         self.assertNotIn("extra", sent.json)
+
+    def test_update_with_explicit_existing_relative_name_keeps_owner(self):
+        zone = self.driver.list_zones()[0]
+        record = zone.list_records()[0]
+        record.name = "www.example.com"
+        self.driver.update_record(record=record, name=record.name, data="192.0.2.2")
+        sent = CloudFlareMockHttp.history.pop()
+        self.assertEqual(sent.json["name"], "www.example.com.example.com")
 
     def test_update_record_with_property_that_cant_be_updated(self):
         zone = self.driver.list_zones()[0]

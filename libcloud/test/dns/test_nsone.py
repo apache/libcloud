@@ -15,6 +15,7 @@
 
 import sys
 import unittest
+from types import SimpleNamespace
 
 from libcloud.test import MockHttp
 from libcloud.dns.base import Zone, Record
@@ -184,9 +185,47 @@ class NsOneTests(unittest.TestCase):
 
     def test_get_record_legacy_id_with_zone_suffix(self):
         NsOneMockHttp.type = "GET_RECORD_SUCCESS"
-        self.driver.get_record(zone_id="example.com", record_id="A:www.example.com")
+        with self.assertRaises(RecordDoesNotExistError):
+            self.driver.get_record(zone_id="example.com", record_id="A:www.example.com")
         sent = NsOneMockHttp.history.pop()
         self.assertEqual(sent.url, "/v1/zones/example.com/www.example.com.example.com/A")
+
+    def test_record_id_round_trips_relative_name_ending_in_zone(self):
+        provider_record = {
+            "id": "long-relative-record",
+            "type": "A",
+            "domain": "www.example.com.example.com",
+            "zone": "example.com",
+            "answers": [{"answer": ["192.0.2.1"]}],
+        }
+        record_id = self.driver.to_default_id(
+            self.example_zone, provider_record["domain"], RecordType.A
+        )
+        original_request = self.driver.connection.request
+        requests = []
+
+        def request(action, *args, **kwargs):
+            if action.endswith("/www.example.com.example.com/A"):
+                requests.append(action)
+                return SimpleNamespace(parse_body=lambda: provider_record)
+            return original_request(action, *args, **kwargs)
+
+        self.driver.connection.request = request
+        NsOneMockHttp.type = "GET_ZONE_SUCCESS"
+        for lookup_id in (record_id, "A:www.example.com"):
+            with self.subTest(lookup_id=lookup_id):
+                record = self.driver.get_record("example.com", lookup_id)
+                self.assertEqual(record.name, "www.example.com")
+                self.assertEqual(record.hostname, "www.example.com.example.com")
+                if lookup_id == record_id:
+                    self.assertEqual(record.id, record_id)
+        self.assertEqual(len(requests), 2)
+        self.assertTrue(
+            all(
+                action == "/v1/zones/example.com/www.example.com.example.com/A"
+                for action in requests
+            )
+        )
 
     def test_list_records_zone_does_not_exist(self):
         NsOneMockHttp.type = "LIST_RECORDS_ZONE_DOES_NOT_EXIST"

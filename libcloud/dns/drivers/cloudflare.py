@@ -377,7 +377,12 @@ class CloudFlareDNSDriver(DNSDriver):
         url = "{}/zones/{}/dns_records/{}".format(API_BASE, record.zone.id, record.id)
 
         content, data = self._normalize_record_data_for_api(type=type, data=data)
-        record_name = record.hostname if name is None else record.zone.hostname(name)
+        # Preserve Record.name when it is passed back explicitly: it is
+        # already relative and may itself end in the zone domain.
+        if name is None or name == record.name:
+            record_name = record.hostname
+        else:
+            record_name = record.zone.hostname(name)
         body = {
             "type": record.type if type is None else type,
             "name": record_name,

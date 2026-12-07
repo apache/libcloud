@@ -16,6 +16,8 @@
 import re
 import sys
 import unittest
+import xml.etree.ElementTree as ET
+from types import SimpleNamespace
 
 from libcloud.test import MockHttp
 from libcloud.dns.base import Zone, Record
@@ -339,6 +341,23 @@ class Route53Tests(unittest.TestCase):
         xml = sent.body.decode()
         self.assertEqual(xml.count("<Name>www.t.com.t.com</Name>"), 2)
 
+    def test_update_with_explicit_existing_relative_name_keeps_owner(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=0, driver=self.driver)
+        record = Record(
+            id="A:www.t.com",
+            name="www.t.com.t.com.",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "_multi_value": False},
+        )
+        self.driver.update_record(record, name=record.name, data="192.0.2.2")
+        sent = Route53MockHttp.history.pop()
+        xml = sent.body.decode()
+        self.assertEqual(xml.count("<Name>www.t.com.t.com</Name>"), 2)
+
     def test_update_without_data_preserves_existing_content(self):
         zone = Zone(id="47234", domain="t.com", type="master", ttl=None, driver=self.driver)
         record = Record(
@@ -365,6 +384,45 @@ class Route53Tests(unittest.TestCase):
             pass
         sent = Route53MockHttp.history[-1]
         self.assertEqual(sent.query["name"], ["www.t.com.t.com"])
+
+    def test_record_id_round_trips_relative_name_ending_in_zone(self):
+        zone = self.driver.get_zone("47234")
+        owner = "www.t.com.t.com."
+        record_id = self.driver.to_default_id(zone, owner, RecordType.A)
+        response_body = ET.fromstring("""<ListResourceRecordSetsResponse
+            xmlns="https://route53.amazonaws.com/doc/2012-02-29/">
+              <ResourceRecordSets>
+                <ResourceRecordSet>
+                  <Name>www.t.com.t.com.</Name>
+                  <Type>A</Type>
+                  <TTL>300</TTL>
+                  <ResourceRecords>
+                    <ResourceRecord>
+                      <Value>192.0.2.1</Value>
+                    </ResourceRecord>
+                  </ResourceRecords>
+                </ResourceRecordSet>
+              </ResourceRecordSets>
+            </ListResourceRecordSetsResponse>""")
+        original_request = self.driver.connection.request
+        requests = []
+
+        def request(action, *args, **kwargs):
+            if "/rrset?" in action:
+                requests.append(action)
+                return SimpleNamespace(object=response_body)
+            return original_request(action, *args, **kwargs)
+
+        self.driver.connection.request = request
+        for lookup_id in (record_id, "A:www.t.com"):
+            with self.subTest(lookup_id=lookup_id):
+                record = self.driver.get_record("47234", lookup_id)
+                self.assertEqual(record.name, "www.t.com")
+                self.assertEqual(record.hostname, "www.t.com.t.com")
+                if lookup_id == record_id:
+                    self.assertEqual(record.id, record_id)
+        self.assertEqual(len(requests), 2)
+        self.assertTrue(all("name=www.t.com.t.com" in action for action in requests))
 
     def test_delete_zone(self):
         zone = self.driver.list_zones()[0]

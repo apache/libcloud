@@ -234,7 +234,12 @@ class Route53DNSDriver(DNSDriver):
 
     def update_record(self, record, name=None, type=None, data=None, extra=None):
         record = self._with_record_set_metadata(record)
-        name = record.fqdn if name is None else record.zone.fqdn(name)
+        # Record.name is already zone-relative. If callers pass it back
+        # explicitly, do not interpret a dotted relative name as an FQDN.
+        if name is None or name == record.name:
+            name = record.fqdn
+        else:
+            name = record.zone.fqdn(name)
         type = record.type if type is None else type
         data = record.data if data is None else data
         extra = extra or record.extra
