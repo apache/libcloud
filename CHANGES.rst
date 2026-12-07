@@ -36,12 +36,25 @@ Common
   (#2152)
   [Miguel Caballer - @micafer]
 
+- [Utils] Fix ``str2dicts`` turning a line without a value, such as ``vnc``,
+  into a bogus ``{"vn": "vnc"}`` entry. The check for a missing space compared
+  the ``str.find`` result against 0 instead of -1. Such lines are now skipped
+  as intended. This affects responses parsed by the CloudSigma 1.0 driver.
+  (#2246)
+  [@aad1tyaaaaa]
+
 - [Utils] Fix ``is_valid_ip_address`` raising ``ValueError`` instead of
   returning ``False`` for an address containing an embedded null byte
   (e.g. ``"1.2.3.4\x00"``). ``socket.inet_pton`` raises ``ValueError`` rather
   than ``OSError`` in that case, which was not caught.
   (#2185)
   [Ashish - @Ashishjob]
+
+- [Utils] Fix ``parse_date`` returning a timestamp one microsecond short for
+  some fractional seconds (e.g. ``.000249`` was parsed as 248 microseconds),
+  because the fraction went through a float.
+  (#2243)
+  [@aad1tyaaaaa]
 
 - [Utils] Fix ``get_pubkey_openssh_fingerprint`` returning a wrong fingerprint
   for Ed25519 keys and raising ``binascii.Error`` for ECDSA keys. The function
