@@ -32,6 +32,13 @@ Common
   (GITHUB-2077)
   [Sanjay Santhanam - @Sanjays2402]
 
+- Apply the connection ``timeout`` and the ``no_proxy`` / ``NO_PROXY`` proxy
+  bypass to prepared requests too. Storage drivers use these to download and
+  upload objects, so a download from an unresponsive server could hang forever
+  and a matching host was still reached through the configured proxy.
+  (#2258)
+  [Abed Alawiyeh - @abedalawieh]
+
 - Move tests to python 3.12.
   (#2152)
   [Miguel Caballer - @micafer]

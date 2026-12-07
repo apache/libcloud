@@ -263,14 +263,25 @@ class LibcloudConnection(LibcloudBaseConnection):
     def prepared_request(self, method, url, body=None, headers=None, raw=False, stream=False):
         headers = self._normalize_headers(headers=headers)
 
-        req = requests.Request(method, "".join([self.host, url]), data=body, headers=headers)
+        url = "".join([self.host, url])
+        req = requests.Request(method, url, data=body, headers=headers)
 
         prepped = self.session.prepare_request(req)
+
+        kwargs = {}
+        proxies = self._proxies_for_url(url)
+        if proxies is not None:
+            # Session.send() only falls back to the session and environment
+            # proxies when no ``proxies`` argument is given (even None), so
+            # only pass one when the proxy must be bypassed.
+            kwargs["proxies"] = proxies
 
         self.response = self.session.send(
             prepped,
             stream=stream,
-            verify=self.ca_cert if self.ca_cert is not None else self.verify,
+            verify=self.verification,
+            timeout=self.session.timeout,
+            **kwargs,
         )
 
     def getresponse(self):

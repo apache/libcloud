@@ -185,6 +185,18 @@ class HttpLayerTestCase(unittest.TestCase):
             hooks=hooks,
         )
 
+    @unittest.skipIf(no_network(), "Network is disabled")
+    def test_prepared_request_custom_timeout_timeout(self):
+        connection = LibcloudConnection(host=self.listen_host, port=self.listen_port, timeout=0.5)
+        self.assertRaisesRegex(
+            requests.exceptions.ReadTimeout,
+            "Read timed out",
+            connection.prepared_request,
+            method="GET",
+            url="/test-timeout",
+            stream=True,
+        )
+
 
 class MockHTTPServerRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self):
