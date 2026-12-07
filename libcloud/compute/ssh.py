@@ -903,7 +903,7 @@ class ShellOutSSHClient(BaseSSHClient):
         stdout, stderr = child.communicate()
 
         stdout_str = cast(str, stdout)
-        stderr_str = cast(str, stdout)
+        stderr_str = cast(str, stderr)
 
         return (stdout_str, stderr_str, child.returncode)
 
