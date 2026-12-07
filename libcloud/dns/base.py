@@ -113,7 +113,9 @@ class Zone:
 
     @staticmethod
     def rooted(domain):
-        """Return the provided domain as an unrooted domain"""
+        """Return the provided domain as a rooted domain."""
+        if domain is None:
+            return None
         return domain if domain.endswith(".") else f"{domain}."
 
     def prefix(self, subname):

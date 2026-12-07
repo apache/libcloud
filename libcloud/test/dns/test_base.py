@@ -90,6 +90,7 @@ class BaseTestCase(unittest.TestCase):
     def test_zone_helpers_without_domain(self):
         zone = Zone(id="zone-id", domain=None, type=None, ttl=None, driver=self.driver)
         self.assertIsNone(zone.domain)
+        self.assertIsNone(Zone.rooted(None))
         self.assertEqual(zone.prefix("www"), "www")
         self.assertEqual(zone.hostname("www"), "www")
         self.assertEqual(zone.fqdn("www"), "www.")
