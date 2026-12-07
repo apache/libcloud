@@ -156,6 +156,14 @@ Storage
   (GITHUB-2223)
   [Rahul - @raamrutsagarb25-tech]
 
+- [S3] Fix signature version 2 leaving sub-resources such as ``uploads``,
+  ``uploadId`` and ``partNumber`` out of the signed resource, which made
+  multipart uploads fail with ``SignatureDoesNotMatch`` on drivers that use
+  it (e.g. AuroraObjects, or DigitalOcean Spaces and Ceph RGW with
+  ``signature_version="2"``).
+  (GITHUB-1657)
+  [Kartik Gupta - @KartikGupta2007]
+
 - [S3] Fix ``get_object_cdn_url`` computing invalid signatures when using
   a non-standard port
   (#2222)
