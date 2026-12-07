@@ -187,16 +187,7 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
             "/v2/domains/%s/records" % zone.id, data=json.dumps(params), method="POST"
         )
 
-        return Record(
-            id=res.object["domain_record"]["id"],
-            name=res.object["domain_record"]["name"],
-            type=type,
-            data=data,
-            zone=zone,
-            ttl=res.object["domain_record"].get("ttl", None),
-            driver=self,
-            extra=extra,
-        )
+        return self._to_record(res.object["domain_record"], zone)
 
     def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
@@ -251,16 +242,11 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
             method="PUT",
         )
 
-        return Record(
-            id=res.object["domain_record"]["id"],
-            name=res.object["domain_record"]["name"],
-            type=record.type,
-            data=updated_data,
-            zone=record.zone,
-            ttl=res.object["domain_record"].get("ttl", None),
-            driver=self,
-            extra=record.extra if extra is None else extra,
-        )
+        updated_record = self._to_record(res.object["domain_record"], record.zone)
+        updated_record.data = updated_data
+        if extra is None:
+            updated_record.extra = record.extra
+        return updated_record
 
     def delete_zone(self, zone):
         """

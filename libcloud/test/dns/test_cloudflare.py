@@ -287,11 +287,13 @@ class CloudFlareDNSDriverTestCase(unittest.TestCase):
         record = zone.list_records()[0]
         self.assertEqual(record.name, "")
 
-        self.driver.update_record(record=record, data="192.0.2.2")
+        self.driver.update_record(record=record, extra={"ttl": 180})
 
         sent = CloudFlareMockHttp.history.pop()
         self.assertEqual(sent.method, "PUT")
         self.assertEqual(sent.json["name"], "example.com")
+        self.assertEqual(sent.json["content"], record.data)
+        self.assertEqual(sent.json["ttl"], 180)
 
     def test_create_record_apex_with_none_name(self):
         zone = self.driver.list_zones()[0]

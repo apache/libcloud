@@ -608,7 +608,7 @@ class AuroraDNSDriver(DNSDriver):
         if len(record["name"]) == 0:
             name = None
         else:
-            name = record["name"]
+            name = zone._hostname_from_prefix(record["name"])
 
         extra = {}
         extra["created"] = record["created"]

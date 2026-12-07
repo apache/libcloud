@@ -576,4 +576,5 @@ class WorldWideDNSDriver(DNSDriver):
         return records
 
     def _to_record(self, _id, subdomain, type, data, zone):
-        return Record(id=_id, name=subdomain, type=type, data=data, zone=zone, driver=zone.driver)
+        name = "" if subdomain in (None, "", "@") else zone._hostname_from_prefix(subdomain)
+        return Record(id=_id, name=name, type=type, data=data, zone=zone, driver=zone.driver)

@@ -220,6 +220,38 @@ class BaseTestCase(unittest.TestCase):
                 r"example.com\.\s+900\s+IN\s+SRV\s+20\s+10 3333 example.com",
             )
 
+    def test_export_zone_without_zone_ttl_uses_record_ttls_and_mixed_ids(self):
+        zone = Zone(id=1, domain="example.com", type="master", ttl=None, driver=self.driver)
+        records = [
+            Record(
+                id="named",
+                name="named",
+                type=RecordType.A,
+                data="192.0.2.2",
+                zone=zone,
+                driver=self.driver,
+                ttl=300,
+                extra={},
+            ),
+            Record(
+                id="1",
+                name="www",
+                type=RecordType.A,
+                data="192.0.2.1",
+                zone=zone,
+                driver=self.driver,
+                ttl=60,
+                extra={},
+            ),
+        ]
+        self.driver.list_records = Mock(return_value=records)
+
+        output = self.driver.export_zone_to_bind_format(zone)
+
+        self.assertNotIn("$TTL None", output)
+        self.assertIn("www.example.com.\t60\tIN\tA\t192.0.2.1", output)
+        self.assertIn("named.example.com.\t300\tIN\tA\t192.0.2.2", output)
+
     def test_get_numeric_id(self):
         values = MOCK_RECORDS_VALUES[0].copy()
         values["driver"] = self.driver
@@ -288,6 +320,12 @@ class BaseTestCase(unittest.TestCase):
         parts = self.driver.from_default_id(self.master_zone, "NSEC3PARAM:")
         self.assertEqual(parts.type, "NSEC3PARAM")
         self.assertEqual(parts.name, "")
+
+    def test_default_id_preserves_legacy_relative_zone_equal(self):
+        parts = self.driver.from_default_id(
+            self.master_zone, "A:example.com", preserve_zone_suffix=True
+        )
+        self.assertEqual(parts.name, "example.com")
 
     def test_default_id_preserves_legacy_relative_zone_suffix(self):
         parts = self.driver.from_default_id(

@@ -248,7 +248,9 @@ class GoDaddyDNSDriver(DNSDriver):
         """
         new_record = self._format_record(name, type, data, extra)
         self.connection.request(
-            "/v1/domains/{}/records/{}/{}".format(record.zone.domain, record.type, record.name),
+            "/v1/domains/{}/records/{}/{}".format(
+                record.zone.domain, record.type, record.name or "@"
+            ),
             method="PUT",
             data=json.dumps([new_record]),
         )
@@ -490,6 +492,7 @@ class GoDaddyDNSDriver(DNSDriver):
         return GoDaddyTLD(name=item["name"], tld_type=item["type"])
 
     def _get_id_of_record(self, name, type):
+        name = "@" if name in (None, "") else name
         return "{}:{}".format(name, type)
 
     def _ex_connection_class_kwargs(self):

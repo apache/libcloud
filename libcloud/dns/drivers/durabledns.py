@@ -717,7 +717,11 @@ class DurableDNSDriver(DNSDriver):
             id=item.get("id"),
             type=item.get("type"),
             zone=zone,
-            name=item.get("name"),
+            name=(
+                zone._hostname_from_prefix(item.get("name"))
+                if item.get("name") not in (None, "", "@")
+                else ""
+            ),
             data=item.get("data"),
             driver=self,
             ttl=item.get("ttl", None),

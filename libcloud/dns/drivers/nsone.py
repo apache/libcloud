@@ -249,7 +249,7 @@ class NsOneDNSDriver(DNSDriver):
 
         return record
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         :param record: Record to update
         :type record: :class:`Record`
@@ -264,12 +264,18 @@ class NsOneDNSDriver(DNSDriver):
         :return: :class:`Record`
         """
         zone = record.zone
+        existing_name = name is None or name == record.name
+        name = record.name if name is None else name
+        type = record.type if type is None else type
+        data = record.data if data is None else data
+        hostname = record.hostname if existing_name else zone.hostname(name)
         action = "/v1/zones/{}/{}/{}".format(
             zone.domain,
-            zone.hostname(name),
+            hostname,
             type,
         )
-        raw_data = {"answers": [{"answer": [data]}]}
+        answers = data if isinstance(data, list) else [data]
+        raw_data = {"answers": [{"answer": answers}]}
         if extra is not None and extra.get("answers"):
             raw_data["answers"] = extra.get("answers")
         post_data = json.dumps(raw_data)

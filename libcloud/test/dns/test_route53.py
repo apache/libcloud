@@ -477,6 +477,22 @@ class Route53Tests(unittest.TestCase):
 
         self.assertTrue(status)
 
+    def test_update_multi_value_mx_preserves_priorities(self):
+        zone = self.driver.list_zones()[0]
+        records = [
+            record for record in self.driver.list_records(zone=zone) if record.type == RecordType.MX
+        ]
+        record = records[0]
+        Route53MockHttp.history.clear()
+
+        self.driver.update_record(record=record, data="new.mx.example.com.")
+
+        sent = Route53MockHttp.history.pop()
+        values = re.findall(r"<Value>(.*?)</Value>", sent.body.decode())
+        self.assertIn("1 new.mx.example.com.", values)
+        self.assertIn("5 ALT1.ASPMX.L.GOOGLE.COM.", values)
+        self.assertIn("5 ALT2.ASPMX.L.GOOGLE.COM.", values)
+
     def test_delete_multi_value_record(self):
         zone = self.driver.list_zones()[0]
         records = [r for r in self.driver.list_records(zone=zone) if r.type == RecordType.MX]

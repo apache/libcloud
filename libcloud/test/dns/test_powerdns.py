@@ -246,11 +246,20 @@ class PowerDNSTestCase(LibcloudTestCase):
                 extra={"ttl": 300},
             )
             update_payload = json.loads(request.call_args.kwargs["data"])
-            self.assertEqual(update_payload["rrsets"][0]["name"], "www.example.com.")
+            self.assertEqual(update_payload["rrsets"][0]["changetype"], "DELETE")
+            self.assertEqual(update_payload["rrsets"][0]["name"], "example.com.")
+            self.assertEqual(update_payload["rrsets"][-1]["changetype"], "REPLACE")
+            self.assertEqual(update_payload["rrsets"][-1]["name"], "www.example.com.")
 
             self.driver.delete_record(self.test_record)
             delete_payload = json.loads(request.call_args.kwargs["data"])
             self.assertEqual(delete_payload["rrsets"][0]["name"], "example.com.")
+
+    def test_create_root_zone_uses_powerdns_root_id(self):
+        with patch.object(self.driver.connection, "request", return_value=Mock()):
+            zone = self.driver.create_zone(".", extra={"nameservers": ["ns.example."]})
+        self.assertEqual(zone.id, "=2E")
+        self.assertEqual(zone.domain, ".")
 
     def test_update_zone(self):
         with self.assertRaises(NotImplementedError):

@@ -15,6 +15,7 @@
 
 import sys
 import unittest
+from unittest.mock import patch
 
 from libcloud.test import MockHttp
 from libcloud.dns.base import Zone, RecordType
@@ -153,6 +154,29 @@ class GoDaddyTests(unittest.TestCase):
         self.assertEqual(record.name, "www")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.data, "50.63.202.22")
+
+    def test_update_apex_record_uses_provider_marker_and_roundtrips_id(self):
+        zone = Zone(
+            id="177184419",
+            domain="aperture-platform.com",
+            type="master",
+            ttl=None,
+            driver=self.driver,
+        )
+        record = self.driver._to_record(
+            {"name": "@", "type": "A", "data": "50.63.202.42", "ttl": 300}, zone
+        )
+        self.assertEqual(record.name, "")
+        self.assertEqual(record.id, "@:A")
+
+        with patch.object(self.driver.connection, "request") as request:
+            updated = self.driver.update_record(
+                record=record, name="", type=RecordType.A, data="50.63.202.22"
+            )
+
+        self.assertEqual(request.call_args.args[0], "/v1/domains/aperture-platform.com/records/A/@")
+        self.assertEqual(updated.name, "")
+        self.assertEqual(updated.id, "@:A")
 
     def test_get_zone(self):
         zone = self.driver.get_zone("aperture-platform.com")

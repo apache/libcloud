@@ -156,9 +156,16 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
             split = record["value"].split(" ")
             extra["priority"] = int(split[0])
             value = split[1]
+        relative_name = record["name"]
+        if relative_name == "@":
+            name = ""
+            id_name = name
+        else:
+            name = zone._hostname_from_prefix(relative_name)
+            id_name = name
         return Record(
-            id=self.to_default_id(zone, record["name"], record["type"]),
-            name=record["name"],
+            id=self.to_default_id(zone, id_name, record["type"]),
+            name=name,
             type=self._string_to_record_type(record["type"]),
             data=value,
             zone=zone,

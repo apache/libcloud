@@ -14,8 +14,10 @@
 # limitations under the License.
 
 import sys
+import json
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from libcloud.test import MockHttp
 from libcloud.dns.base import Zone, Record
@@ -331,6 +333,38 @@ class NsOneTests(unittest.TestCase):
         self.assertEqual(sent.url, "/v1/zones/test.com/test.com/A")
 
         self.assertTrue(status)
+
+    def test_update_record_without_arguments_preserves_identity_and_answers(self):
+        zone = Zone(
+            id="example.com", type="master", ttl=None, domain="example.com", driver=self.driver
+        )
+        record = Record(
+            id="A:www",
+            type=RecordType.A,
+            name="www.example.com",
+            data=["1.1.1.1"],
+            zone=zone,
+            driver=self.driver,
+        )
+        response_item = {
+            "id": "record-id",
+            "domain": "www.example.com",
+            "zone": "example.com",
+            "type": "A",
+            "answers": [{"answer": ["1.1.1.1"]}],
+        }
+        response = SimpleNamespace(parse_body=lambda: response_item)
+
+        with patch.object(self.driver.connection, "request", return_value=response) as request:
+            updated = self.driver.update_record(record)
+
+        self.assertEqual(
+            request.call_args.kwargs["action"], "/v1/zones/example.com/www.example.com/A"
+        )
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(payload["answers"], [{"answer": ["1.1.1.1"]}])
+        self.assertEqual(updated.hostname, "www.example.com")
+        self.assertEqual(updated.data, ["1.1.1.1"])
 
 
 class NsOneMockHttp(MockHttp):

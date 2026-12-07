@@ -284,7 +284,7 @@ class PowerDNSDriver(DNSDriver):
             raise ValueError(msg)
         payload = {"name": domain, "kind": "Native"}
         payload.update(extra)
-        zone_id = domain + "."
+        zone_id = "=2E" if domain == "." else domain + "."
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="POST")
         except BaseHTTPError as e:
@@ -470,20 +470,22 @@ class PowerDNSDriver(DNSDriver):
                 "disabled": disabled,
                 "set-ptr": False,
             }
-            payload = {
-                "rrsets": [
-                    {
-                        "name": hostname,
-                        "type": type,
-                        "changetype": "REPLACE",
-                        "ttl": extra["ttl"],
-                        "records": [updated_record],
-                    }
-                ]
+            replace_rrset = {
+                "name": hostname,
+                "type": type,
+                "changetype": "REPLACE",
+                "ttl": extra["ttl"],
+                "records": [updated_record],
             }
+            payload = {"rrsets": []}
+            if hostname != record.fqdn or type != record.type:
+                payload["rrsets"].append(
+                    {"name": record.fqdn, "type": record.type, "changetype": "DELETE"}
+                )
+            payload["rrsets"].append(replace_rrset)
 
             if "comment" in extra:
-                payload["rrsets"][0]["comments"] = extra["comment"]
+                replace_rrset["comments"] = extra["comment"]
 
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="PATCH")

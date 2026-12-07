@@ -451,18 +451,20 @@ class Route53DNSDriver(DNSDriver):
 
         rrs = ET.SubElement(change, "ResourceRecordSet")
 
-        ET.SubElement(rrs, "Name").text = record.zone.hostname(name)
+        ET.SubElement(rrs, "Name").text = name
         ET.SubElement(rrs, "Type").text = self.RECORD_TYPE_MAP[type]
         ET.SubElement(rrs, "TTL").text = str(extra.get("ttl", "0"))
 
         rrecs = ET.SubElement(rrs, "ResourceRecords")
 
         rrec = ET.SubElement(rrecs, "ResourceRecord")
-        ET.SubElement(rrec, "Value").text = data
+        ET.SubElement(rrec, "Value").text = self._to_record_value(data, extra)
 
         for other_record in other_records:
             rrec = ET.SubElement(rrecs, "ResourceRecord")
-            ET.SubElement(rrec, "Value").text = other_record["data"]
+            ET.SubElement(rrec, "Value").text = self._to_record_value(
+                other_record["data"], other_record.get("extra", {})
+            )
         uri = API_ROOT + "hostedzone/" + record.zone.id + "/rrset"
         data = ET.tostring(changeset)
         self.connection.set_context({"zone_id": record.zone.id})
