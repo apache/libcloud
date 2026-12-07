@@ -73,6 +73,17 @@ Common
 Compute
 ~~~~~~~
 
+- [SSH] Fix relative paths in ``ParamikoSSHClient.put()`` and ``putfo()``,
+  which the deployment classes use to upload files. The reused SFTP client kept
+  the directory of the previous upload, so a relative path was resolved
+  against it: for example ``SSHKeyDeployment`` after a ``FileDeployment`` to
+  ``/etc/app/app.cfg`` wrote ``/etc/app/.ssh/authorized_keys``. A relative path
+  with a directory, such as ``conf/app.cfg``, also failed in ``putfo()``, and
+  ``put()`` returned the directory twice in the uploaded file's path, which
+  broke ``ScriptDeployment`` with such a ``name``.
+  (#2261)
+  [Abed Alawiyeh - @abedalawieh]
+
 - [OVH] Remove the static location mapping and use the location code returned
   by the API as both the location ID and name, avoiding failures for codes not
   known to Libcloud.

@@ -185,6 +185,16 @@ class DeploymentTests(unittest.TestCase):
 
         client.run.assert_called_once_with(FILE_PATH, timeout=None)
 
+    def test_script_deployment_relative_path_in_subdirectory(self):
+        client = Mock()
+        client.put.return_value = "/home/ubuntu/scripts/run.sh"
+        client.run.return_value = ("", "", 0)
+
+        sd = ScriptDeployment(script='echo "foo"', name="scripts/run.sh")
+        sd.run(self.node, client)
+
+        client.run.assert_called_once_with("/home/ubuntu/scripts/run.sh", timeout=None)
+
     def test_script_deployment_absolute_path(self):
         file_path = "{0}root{0}relative.sh".format(os.path.sep)
 
