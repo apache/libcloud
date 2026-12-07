@@ -176,7 +176,7 @@ class ZonomiDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
         action = "/app/dns/dyndns.jsp?"
-        record_name = zone.hostname(name)
+        record_name = zone.hostname("" if name is None else name)
         params = {"action": "SET", "name": record_name, "value": data, "type": type}
 
         if type == "MX" and extra is not None:

@@ -261,7 +261,7 @@ class OnAppDNSDriver(DNSDriver):
     #
 
     def _format_record(self, name, type, data, extra):
-        if name == "":
+        if name in (None, ""):
             name = "@"
 
         if extra is None:
@@ -351,6 +351,8 @@ class OnAppDNSDriver(DNSDriver):
         record = data.get("dns_record")
         id = record.get("id")
         name = record.get("name")
+        if name == "@":
+            name = ""
         type = record.get("type")
         ttl = record.get("ttl", None)
 

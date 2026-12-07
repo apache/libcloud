@@ -252,6 +252,14 @@ class ZonomiTests(unittest.TestCase):
         self.assertEqual(record.type, "A")
         self.assertEqual(record.data, "127.0.0.1")
 
+    def test_create_apex_record_with_none_name(self):
+        ZonomiMockHttp.type = "CREATE_RECORD_SUCCESS"
+        self.driver.create_record(
+            name=None, zone=self.test_zone, type=RecordType.A, data="127.0.0.1", extra={}
+        )
+        sent = ZonomiMockHttp.history.pop()
+        self.assertEqual(sent.query["name"], [self.test_zone.domain])
+
     def test_delete_record_does_not_exist(self):
         ZonomiMockHttp.type = "DELETE_RECORD_DOES_NOT_EXIST"
         record = self.test_record

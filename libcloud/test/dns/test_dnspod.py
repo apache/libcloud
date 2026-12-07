@@ -171,7 +171,7 @@ class DNSPodDNSTests(unittest.TestCase):
         self.assertEqual(len(records), 5)
         self.assertEqual(first_record.zone, zone)
         self.assertEqual(first_record.type, "A")
-        self.assertEqual(first_record.name, "@")
+        self.assertEqual(first_record.name, "")
         self.assertEqual(first_record.id, "50")
 
     def test_get_record_success(self):
@@ -187,7 +187,7 @@ class DNSPodDNSTests(unittest.TestCase):
 
         self.assertEqual(record.id, "50")
         self.assertEqual(record.type, "A")
-        self.assertEqual(record.name, "@")
+        self.assertEqual(record.name, "")
         self.assertEqual(record.data, "96.126.115.73")
 
     def test_delete_record_success(self):
@@ -210,7 +210,7 @@ class DNSPodDNSTests(unittest.TestCase):
     def test_create_record_success(self):
         DNSPodMockHttp.type = "CREATE_RECORD_SUCCESS"
         record = self.driver.create_record(
-            name="@",
+            name="",
             zone=self.test_zone,
             type="A",
             data="96.126.115.73",
@@ -231,7 +231,7 @@ class DNSPodDNSTests(unittest.TestCase):
         self.assertIn("default", data["record_line"])
 
         self.assertEqual(record.id, "50")
-        self.assertEqual(record.name, "@")
+        self.assertEqual(record.name, "")
         self.assertEqual(record.data, "96.126.115.73")
         self.assertIsNone(record.ttl)
 

@@ -70,9 +70,9 @@ class BaseTestCase(unittest.TestCase):
     def test_zone_helpers(self):
         zone = self.master_zone
 
-        for func in (zone.prefix, zone.hostname, zone.fqdn):
-            with self.assertRaises(AttributeError):
-                self.assertEqual(func(None))
+        self.assertEqual(zone.prefix(None), "")
+        self.assertEqual(zone.hostname(None), "example.com")
+        self.assertEqual(zone.fqdn(None), "example.com.")
 
         for apex in ("", "example.com", "example.com."):
             self.assertEqual(zone.prefix(apex), "")
@@ -283,6 +283,23 @@ class BaseTestCase(unittest.TestCase):
         for malformed_id in ("A::", "A:mail:extra"):
             with self.assertRaises(RecordDoesNotExistError):
                 self.driver.from_default_id(self.master_zone, malformed_id)
+
+    def test_default_id_supports_record_types_with_digits(self):
+        parts = self.driver.from_default_id(self.master_zone, "NSEC3PARAM:")
+        self.assertEqual(parts.type, "NSEC3PARAM")
+        self.assertEqual(parts.name, "")
+
+    def test_default_id_preserves_legacy_relative_zone_suffix(self):
+        parts = self.driver.from_default_id(
+            self.master_zone, "A:www.example.com", preserve_zone_suffix=True
+        )
+        self.assertEqual(parts.name, "www.example.com")
+
+    def test_root_zone_preserves_root_identity(self):
+        zone = Zone(id=".", domain=".", type="master", ttl=None, driver=self.driver)
+        self.assertEqual(zone.domain, ".")
+        self.assertEqual(zone.fqdn("internal"), "internal.")
+        self.assertEqual(zone.prefix("internal."), "internal")
 
 
 def zero_pad(value: int) -> str:

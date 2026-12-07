@@ -257,7 +257,7 @@ class DNSPodDNSDriver(DNSDriver):
         """
         action = "/Record.Create"
         data = {
-            "sub_domain": name,
+            "sub_domain": "@" if name in (None, "") else name,
             "value": data,
             "record_type": type,
             "domain_id": zone.id,
@@ -314,9 +314,12 @@ class DNSPodDNSDriver(DNSDriver):
         for key in item:
             if key not in common_attr:
                 extra[key] = item.get(key)
+        name = item.get("name") or item.get("sub_domain")
+        if name == "@":
+            name = ""
         record = Record(
             id=item.get("id"),
-            name=item.get("name") or item.get("sub_domain"),
+            name=name,
             type=item.get("type") or item.get("record_type"),
             data=item.get("value"),
             zone=zone,

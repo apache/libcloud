@@ -88,6 +88,7 @@ class WorldWideDNSDriver(DNSDriver):
         """
         super().__init__(key=key, secret=secret, secure=secure, host=host, port=port, **kwargs)
         self.reseller_id = reseller_id
+        setattr(self.connection, "reseller_id", reseller_id)
 
     def list_zones(self):
         """

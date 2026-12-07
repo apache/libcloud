@@ -322,6 +322,50 @@ class Route53Tests(unittest.TestCase):
         self.assertEqual(updated_record.type, RecordType.AAAA)
         self.assertEqual(updated_record.data, "::1")
 
+    def test_update_keeps_zone_suffix_relative_name(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=None, driver=self.driver)
+        record = Record(
+            id="A:www.t.com",
+            name="www.t.com.t.com.",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "_multi_value": False},
+        )
+        self.driver.update_record(record, data="192.0.2.2")
+        sent = Route53MockHttp.history.pop()
+        xml = sent.body.decode()
+        self.assertEqual(xml.count("<Name>www.t.com.t.com</Name>"), 2)
+
+    def test_update_without_data_preserves_existing_content(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=None, driver=self.driver)
+        record = Record(
+            id="A:www",
+            name="www",
+            type=RecordType.A,
+            data="192.0.2.10",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "_multi_value": False},
+        )
+        self.driver.update_record(record, extra={"ttl": 600})
+        sent = Route53MockHttp.history.pop()
+        xml = sent.body.decode()
+        self.assertEqual(xml.count("<Value>192.0.2.10</Value>"), 2)
+
+    def test_legacy_relative_id_preserves_zone_suffix_on_lookup(self):
+        try:
+            self.driver.get_record("47234", "A:www.t.com")
+        except RecordDoesNotExistError:
+            # The fixture does not contain this owner; the request path is the
+            # contract under test.
+            pass
+        sent = Route53MockHttp.history[-1]
+        self.assertEqual(sent.query["name"], ["www.t.com.t.com"])
+
     def test_delete_zone(self):
         zone = self.driver.list_zones()[0]
         status = self.driver.delete_zone(zone=zone)

@@ -74,6 +74,28 @@ class PowerDNSTestCase(LibcloudTestCase):
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.ttl, 86400)
 
+    def test_root_zone_record_keeps_single_root_dot(self):
+        zone = self.driver._to_zone(
+            {
+                "id": ".",
+                "name": ".",
+                "kind": "Native",
+                "dnssec": False,
+                "account": "",
+                "masters": [],
+                "serial": 1,
+                "notified_serial": 1,
+                "last_check": 0,
+            }
+        )
+        record = self.driver._to_record(
+            {"name": "internal.", "type": "A", "content": "192.0.2.1", "ttl": 300}, zone
+        )
+        self.assertEqual(zone.domain, ".")
+        self.assertEqual(record.name, "internal")
+        self.assertEqual(record.hostname, "internal")
+        self.assertEqual(record.fqdn, "internal.")
+
     def test_create_zone(self):
         extra = {"nameservers": ["ns1.example.org", "ns2.example.org"]}
         zone = self.driver.create_zone("example.org", extra=extra)

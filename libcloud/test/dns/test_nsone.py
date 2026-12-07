@@ -182,6 +182,12 @@ class NsOneTests(unittest.TestCase):
         self.assertEqual(record.data, ["1.1.1.1"])
         self.assertEqual(record.type, RecordType.A)
 
+    def test_get_record_legacy_id_with_zone_suffix(self):
+        NsOneMockHttp.type = "GET_RECORD_SUCCESS"
+        self.driver.get_record(zone_id="example.com", record_id="A:www.example.com")
+        sent = NsOneMockHttp.history.pop()
+        self.assertEqual(sent.url, "/v1/zones/example.com/www.example.com.example.com/A")
+
     def test_list_records_zone_does_not_exist(self):
         NsOneMockHttp.type = "LIST_RECORDS_ZONE_DOES_NOT_EXIST"
 
@@ -291,6 +297,13 @@ class NsOneTests(unittest.TestCase):
 class NsOneMockHttp(MockHttp):
     fixtures = DNSFileFixtures("nsone")
     keep_history = True
+
+    def _v1_zones_example_com_www_example_com_example_com_A_GET_RECORD_SUCCESS(
+        self, method, url, body, headers
+    ):
+        return self._v1_zones_example_com_www_example_com_A_GET_RECORD_SUCCESS(
+            method, url, body, headers
+        )
 
     def _v1_zones_EMPTY_ZONES_LIST(self, method, url, body, headers):
         body = self.fixtures.load("empty_zones_list.json")

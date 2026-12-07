@@ -292,7 +292,7 @@ class RackspaceDNSDriver(DNSDriver, OpenStackDriverMixin):
         # name is "bar.foo.com"
         extra = extra if extra else {}
 
-        name = zone.hostname(name)
+        name = zone.hostname("" if name is None else name)
         data = {"name": name, "type": self.RECORD_TYPE_MAP[type], "data": data}
 
         if "ttl" in extra:

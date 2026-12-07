@@ -35,6 +35,10 @@ class GoDaddyTests(unittest.TestCase):
         for key in keys:
             self.assertTrue(key in dictionary, 'key "%s" not in dictionary' % (key))
 
+    def test_format_apex_record_uses_provider_marker(self):
+        payload = self.driver._format_record(None, RecordType.A, "192.0.2.1", None)
+        self.assertEqual(payload["name"], "@")
+
     def test_list_zones(self):
         zones = self.driver.list_zones()
 
@@ -88,7 +92,7 @@ class GoDaddyTests(unittest.TestCase):
 
         self.assertEqual(len(records), 14)
         self.assertEqual(records[0].type, RecordType.A)
-        self.assertEqual(records[0].name, "@")
+        self.assertEqual(records[0].name, "")
         self.assertEqual(records[0].data, "50.63.202.42")
         self.assertEqual(records[0].id, "@:A")
 

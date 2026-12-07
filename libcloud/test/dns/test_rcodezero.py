@@ -91,6 +91,41 @@ class RcodeZeroDNSTestCase(LibcloudTestCase):
         records = self.driver.list_records(self.test_zone)
         self.assertEqual(len(records), 4)
 
+    def test_delete_one_value_from_apex_a_rrset(self):
+        rrset = {
+            "name": "example.at.",
+            "type": "A",
+            "ttl": 300,
+            "records": [
+                {"content": "192.0.2.1", "disabled": False},
+                {"content": "192.0.2.2", "disabled": False},
+            ],
+        }
+
+        def list_apex_records(zone):
+            return self.driver._to_records([rrset], zone)
+
+        self.driver.list_records = list_apex_records
+        payload = self.driver._to_patchrequest(
+            self.test_zone.id,
+            self.test_record,
+            "",
+            RecordType.A,
+            self.test_record.data,
+            {},
+            "delete",
+        )
+
+        self.assertEqual(payload[0]["changetype"], "update")
+        self.assertEqual(payload[0]["records"], [{"content": "192.0.2.2", "disabled": False}])
+
+    def test_create_apex_record_with_none_name_builds_apex_rrset(self):
+        self.driver.list_records = lambda zone: []
+        payload = self.driver._to_patchrequest(
+            self.test_zone.id, None, None, RecordType.A, "192.0.2.10", {}, "add"
+        )
+        self.assertEqual(payload[0]["name"], "example.at.")
+
     def test_list_zones(self):
         zones = self.driver.list_zones()
         self.assertEqual(zones[0].id, "example1.at")

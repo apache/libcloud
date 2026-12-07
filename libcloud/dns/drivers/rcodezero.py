@@ -511,8 +511,8 @@ class RcodeZeroDNSDriver(DNSDriver):
             for record in item["records"]:
                 extra = {}
                 extra["disabled"] = record["disabled"]
-                # strip domain and trailing dot from recordname
-                recordname = re.sub("." + zone.id + "$", "", item["name"][:-1])
+                # Normalize the provider's rooted owner name against the zone.
+                recordname = zone.prefix(item["name"])
                 records.append(
                     Record(
                         id=hashlib.md5(  # nosec
@@ -534,9 +534,10 @@ class RcodeZeroDNSDriver(DNSDriver):
     # record
     def _to_patchrequest(self, zone, record, name, type, data, extra, action):
         rrset = {}
+        name = "" if name is None else name
 
         cur_records = self.list_records(
-            Zone(id=zone, domain=None, type=None, ttl=None, driver=self)
+            Zone(id=zone, domain=zone, type=None, ttl=None, driver=self)
         )
 
         if name != "":

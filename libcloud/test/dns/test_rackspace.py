@@ -322,6 +322,14 @@ class RackspaceUSTests(unittest.TestCase):
         self.assertEqual(record.data, "127.1.1.1")
         self.assertEqual(record.extra["fqdn"], "www.%s" % (zone.domain))
 
+    def test_create_apex_record_with_none_name(self):
+        zone = self.driver.list_zones()[0]
+        RackspaceMockHttp.history.clear()
+        RackspaceMockHttp.type = "CREATE_RECORD"
+        self.driver.create_record(name=None, zone=zone, type=RecordType.A, data="127.1.1.2")
+        sent = RackspaceMockHttp.history[0]
+        self.assertEqual(sent.json["records"][0]["name"], zone.domain)
+
     def test_update_record_success(self):
         zone = self.driver.list_zones()[0]
         record = self.driver.list_records(zone=zone)[0]

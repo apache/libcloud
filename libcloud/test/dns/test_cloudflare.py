@@ -174,7 +174,7 @@ class CloudFlareDNSDriverTestCase(unittest.TestCase):
         self.assertEqual(sent.method, "POST")
         self.assertEqual(sent.url, f"/client/v4/zones/{zone.id}/dns_records")
         self.assertEqual(sent.json["type"], "A")
-        self.assertEqual(sent.json["name"], "test5")
+        self.assertEqual(sent.json["name"], "test5.example.com")
         self.assertEqual(sent.json["content"], "127.0.0.3")
         self.assertEqual(sent.json["proxied"], True)
 
@@ -195,7 +195,7 @@ class CloudFlareDNSDriverTestCase(unittest.TestCase):
         self.assertEqual(sent.method, "POST")
         self.assertEqual(sent.url, f"/client/v4/zones/{zone.id}/dns_records")
         self.assertEqual(sent.json["type"], "SSHFP")
-        self.assertEqual(sent.json["name"], "test_sshfp")
+        self.assertEqual(sent.json["name"], "test_sshfp.example.com")
         self.assertEqual(sent.json["content"], None)
         self.assertEqual(
             sent.json["data"], {"algorithm": "2", "type": "1", "fingerprint": "ABCDEF12345"}
@@ -218,7 +218,7 @@ class CloudFlareDNSDriverTestCase(unittest.TestCase):
         self.assertEqual(sent.method, "POST")
         self.assertEqual(sent.url, f"/client/v4/zones/{zone.id}/dns_records")
         self.assertEqual(sent.json["type"], "CAA")
-        self.assertEqual(sent.json["name"], "test5")
+        self.assertEqual(sent.json["name"], "test5.example.com")
         self.assertEqual(sent.json["content"], "0\tissue\tcaa.example.com")
 
         self.assertEqual(record.id, "412561327")
@@ -273,9 +273,9 @@ class CloudFlareDNSDriverTestCase(unittest.TestCase):
         self.assertEqual(sent.method, "PUT")
         self.assertEqual(sent.url, f"/client/v4/zones/{zone.id}/dns_records/{record.id}")
         self.assertEqual(sent.json["type"], "A")
-        self.assertEqual(sent.json["name"], "test6")
+        self.assertEqual(sent.json["name"], "test6.example.com")
         self.assertEqual(sent.json["content"], "127.0.0.4")
-        self.assertEqual(sent.json["extra"]["proxied"], True)
+        self.assertEqual(sent.json["proxied"], True)
 
         self.assertEqual(updated_record.hostname, "test6.example.com")
         self.assertEqual(updated_record.type, "A")
@@ -292,6 +292,31 @@ class CloudFlareDNSDriverTestCase(unittest.TestCase):
         sent = CloudFlareMockHttp.history.pop()
         self.assertEqual(sent.method, "PUT")
         self.assertEqual(sent.json["name"], "example.com")
+
+    def test_create_record_apex_with_none_name(self):
+        zone = self.driver.list_zones()[0]
+        self.driver.create_record(
+            name=None,
+            zone=zone,
+            type=RecordType.MX,
+            data="aspmx.l.google.com",
+            extra={"priority": 10},
+        )
+        sent = CloudFlareMockHttp.history.pop()
+        self.assertEqual(sent.method, "POST")
+        self.assertEqual(sent.json["name"], "example.com")
+
+    def test_update_apex_with_explicit_empty_name_and_top_level_attributes(self):
+        zone = self.driver.list_zones()[0]
+        record = zone.list_records()[0]
+        self.driver.update_record(
+            record=record, name=record.name, data="192.0.2.3", extra={"proxied": True, "ttl": 120}
+        )
+        sent = CloudFlareMockHttp.history.pop()
+        self.assertEqual(sent.json["name"], "example.com")
+        self.assertEqual(sent.json["proxied"], True)
+        self.assertEqual(sent.json["ttl"], 120)
+        self.assertNotIn("extra", sent.json)
 
     def test_update_record_with_property_that_cant_be_updated(self):
         zone = self.driver.list_zones()[0]

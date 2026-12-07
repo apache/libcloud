@@ -161,7 +161,11 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
 
         :rtype: :class:`Record`
         """
-        params = {"type": self.RECORD_TYPE_MAP[type], "name": name, "data": data}
+        params = {
+            "type": self.RECORD_TYPE_MAP[type],
+            "name": "@" if name in (None, "") else name,
+            "data": data,
+        }
         if extra:
             try:
                 params["priority"] = extra["priority"]
@@ -218,7 +222,11 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
 
         :rtype: :class:`Record`
         """
-        params = {"type": record.type, "name": record.name, "data": data}
+        params = {
+            "type": record.type,
+            "name": "@" if record.name == "" else record.name,
+            "data": data,
+        }
         if data is None:
             params["data"] = record.data
         if extra:
@@ -296,9 +304,16 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
             "priority": data["priority"],
             "weight": data["weight"],
         }
+        record_name = data["name"]
+        if record_name == "@":
+            record_name = ""
+        elif zone is not None:
+            # The API returns zone-relative names. Compose before model
+            # normalization so a relative name ending in the zone stays intact.
+            record_name = zone._hostname_from_prefix(record_name)
         return Record(
             id=data["id"],
-            name=data["name"],
+            name=record_name,
             type=self._string_to_record_type(data["type"]),
             data=data["data"],
             zone=zone,

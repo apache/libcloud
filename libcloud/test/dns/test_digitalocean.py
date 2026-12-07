@@ -17,6 +17,7 @@ import unittest
 
 from libcloud.http import LibcloudConnection
 from libcloud.test import MockHttp, LibcloudTestCase
+from libcloud.dns.base import Zone
 from libcloud.dns.types import RecordType
 from libcloud.utils.py3 import httplib
 from libcloud.test.secrets import DIGITALOCEAN_v2_PARAMS
@@ -140,6 +141,29 @@ class DigitalOceanDNSTests(LibcloudTestCase):
         self.assertEqual(record.id, "1234564")
         self.assertEqual(record.data, "234.56.78.90")
         self.assertEqual(record.ttl, 60)
+
+    def test_update_preserves_provider_relative_multilabel_name(self):
+        zone = Zone(
+            id="testdomain", domain="example.com", type="master", ttl=None, driver=self.driver
+        )
+        record = self.driver._to_record(
+            {
+                "id": "1234564",
+                "name": "www.example.com",
+                "type": "A",
+                "data": "192.0.2.1",
+                "port": None,
+                "priority": None,
+                "weight": None,
+            },
+            zone,
+        )
+        self.assertEqual(record.name, "www.example.com")
+
+        DigitalOceanDNSMockHttp.type = "UPDATE"
+        self.driver.update_record(record, data="192.0.2.2")
+        sent = DigitalOceanDNSMockHttp.history.pop()
+        self.assertEqual(sent.json["name"], "www.example.com")
 
     def test_delete_zone(self):
         zone = self.driver.get_zone("testdomain")

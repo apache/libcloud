@@ -133,10 +133,14 @@ class Route53DNSDriver(DNSDriver):
 
     def get_record(self, zone_id, record_id):
         zone = self.get_zone(zone_id=zone_id)
-        rparts = self.from_default_id(zone, record_id)
+        rparts = self.from_default_id(zone, record_id, preserve_zone_suffix=True)
         self.connection.set_context({"zone_id": zone_id})
         params = urlencode(
-            {"name": zone.hostname(rparts.name), "type": rparts.type, "maxitems": "1"}
+            {
+                "name": zone._hostname_from_prefix(rparts.name),
+                "type": rparts.type,
+                "maxitems": "1",
+            }
         )
         uri = API_ROOT + "hostedzone/" + zone_id + "/rrset?" + params
         data = self.connection.request(uri).object
@@ -185,6 +189,7 @@ class Route53DNSDriver(DNSDriver):
         if type in (RecordType.TXT, RecordType.SPF):
             data = self._quote_data(data)
         extra = extra or {}
+        name = zone.fqdn(name)
         batch = [("CREATE", name, type, data, extra)]
         self._post_changeset(zone, batch)
 
@@ -229,8 +234,9 @@ class Route53DNSDriver(DNSDriver):
 
     def update_record(self, record, name=None, type=None, data=None, extra=None):
         record = self._with_record_set_metadata(record)
-        name = name or record.name
-        type = type or record.type
+        name = record.fqdn if name is None else record.zone.fqdn(name)
+        type = record.type if type is None else type
+        data = record.data if data is None else data
         extra = extra or record.extra
 
         if not extra:
@@ -272,7 +278,7 @@ class Route53DNSDriver(DNSDriver):
             if r.extra.get("_multi_value", False) and r.extra.get("_other_records", []):
                 self._delete_multi_value_record(record=r)
             else:
-                batch = [("DELETE", r.hostname, r.type, r.data, r.extra)]
+                batch = [("DELETE", r.fqdn, r.type, r.data, r.extra)]
                 self._post_changeset(record.zone, batch)
         except InvalidChangeBatch:
             raise RecordDoesNotExistError(value="", driver=self, record_id=r.id)

@@ -47,6 +47,10 @@ class OnAppDNSTests(LibcloudTestCase):
         self.assertTrue(RecordType.SRV in record_types)
         self.assertTrue(RecordType.TXT in record_types)
 
+    def test_format_apex_record_uses_provider_marker(self):
+        record = self.driver._format_record(None, RecordType.A, "192.0.2.1", None)
+        self.assertEqual(record["name"], "@")
+
     def test_list_zones_success(self):
         zones = self.driver.list_zones()
 
@@ -126,7 +130,7 @@ class OnAppDNSTests(LibcloudTestCase):
 
         record1 = records[0]
         self.assertEqual(record1.id, "111222")
-        self.assertEqual(record1.name, "@")
+        self.assertEqual(record1.name, "")
         self.assertEqual(record1.type, RecordType.A)
         self.assertEqual(record1.ttl, 3600)
         self.assertEqual(record1.data["ip"], "123.156.189.1")
@@ -140,7 +144,7 @@ class OnAppDNSTests(LibcloudTestCase):
 
         record3 = records[4]
         self.assertEqual(record3.id, "111226")
-        self.assertEqual(record3.name, "@")
+        self.assertEqual(record3.name, "")
         self.assertEqual(record3.type, RecordType.MX)
         self.assertEqual(record3.data["hostname"], "mx2.examplemail.com")
 
@@ -154,7 +158,7 @@ class OnAppDNSTests(LibcloudTestCase):
         self.assertEqual(sent.url, "/dns_zones/1/records/123.json")
 
         self.assertEqual(record.id, "123")
-        self.assertEqual(record.name, "@")
+        self.assertEqual(record.name, "")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.data["ip"], "123.156.189.1")
 

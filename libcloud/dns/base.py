@@ -107,6 +107,8 @@ class Zone:
     @staticmethod
     def unrooted(domain):
         """Return the provided domain as an unrooted domain"""
+        if domain == ".":
+            return "."
         return domain.rstrip(".") if domain is not None else None
 
     @staticmethod
@@ -139,9 +141,13 @@ class Zone:
         :rtype: ``str``
         """
 
+        if subname is None:
+            return ""
         if self.domain is None:
             return subname.rstrip(".")
 
+        if self.domain == ".":
+            return subname.rstrip(".")
         domain = self.domain.rstrip(".")
         rooted_subname = subname.endswith(".")
         name = subname.rstrip(".")
@@ -183,6 +189,16 @@ class Zone:
         prefix = self.prefix(subname)
         if self.domain is None:
             return prefix
+        if self.domain == ".":
+            return prefix or "."
+        return f"{prefix}.{self.domain}" if prefix else self.domain
+
+    def _hostname_from_prefix(self, prefix):
+        """Compose a hostname from an already-relative record name."""
+        if self.domain is None:
+            return prefix
+        if self.domain == ".":
+            return prefix or "."
         return f"{prefix}.{self.domain}" if prefix else self.domain
 
     def fqdn(self, subname):
@@ -205,6 +221,8 @@ class Zone:
         """
 
         hostname = self.hostname(subname)
+        if hostname == ".":
+            return hostname
         return f"{hostname}." if hostname else hostname
 
 
@@ -306,7 +324,7 @@ class Record:
         """Return the complete hostname, including domain, for this record."""
         if self.zone.domain is None:
             return self.name
-        return f"{self.name}.{self.zone.domain}" if self.name else self.zone.domain
+        return self.zone._hostname_from_prefix(self.name)
 
     @property
     def fqdn(self):
@@ -315,6 +333,8 @@ class Record:
         trailing dot, for this record.
         """
         hostname = self.hostname
+        if hostname == ".":
+            return hostname
         return f"{hostname}." if hostname else hostname
 
     def __repr__(self):
@@ -346,7 +366,7 @@ class DNSDriver(BaseDriver):
 
     # "A"     -> type: "A", prefix: None
     # "A:www" -> type: "A", prefix: "www"
-    DEFAULT_ID_RE = re.compile(r"(?P<type>[A-Z]+)(?::(?P<name>[^:]*))?")
+    DEFAULT_ID_RE = re.compile(r"(?P<type>[A-Z0-9]+)(?::(?P<name>[^:]*))?")
     DefaultID = namedtuple("DefaultID", "type,name")
 
     def __init__(
@@ -738,7 +758,7 @@ class DNSDriver(BaseDriver):
         return "{}:{}".format(type, prefix)
 
     @classmethod
-    def from_default_id(cls, zone, record_id):
+    def from_default_id(cls, zone, record_id, preserve_zone_suffix=False):
         match = cls.DEFAULT_ID_RE.fullmatch(record_id)
         if match is None:
             raise RecordDoesNotExistError(
@@ -746,4 +766,15 @@ class DNSDriver(BaseDriver):
             )
 
         name = match.group("name")
+        if (
+            preserve_zone_suffix
+            and name
+            and zone.domain
+            and not name.endswith(".")
+            and name.casefold().endswith(f".{zone.domain.rstrip('.')}".casefold())
+        ):
+            # Some drivers historically generated IDs from a provider-relative
+            # name which itself ended in the zone domain. Preserve that legacy
+            # identity instead of interpreting it as an FQDN and stripping it.
+            return cls.DefaultID(match.group("type"), name)
         return cls.DefaultID(match.group("type"), "" if name is None else zone.prefix(name))

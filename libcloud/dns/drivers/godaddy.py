@@ -411,6 +411,8 @@ class GoDaddyDNSDriver(DNSDriver):
     def _format_record(self, name, type, data, extra):
         if extra is None:
             extra = {}
+        if name in (None, ""):
+            name = "@"
         new_record = {}
         if type == RecordType.SRV:
             new_record = {
@@ -465,6 +467,8 @@ class GoDaddyDNSDriver(DNSDriver):
         type = self._string_to_record_type(item["type"])
         name = item["name"]
         id = self._get_id_of_record(name, type)
+        if name == "@":
+            name = ""
         record = Record(
             id=id,
             name=name,

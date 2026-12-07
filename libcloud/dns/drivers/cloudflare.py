@@ -351,7 +351,7 @@ class CloudFlareDNSDriver(DNSDriver):
         url = "{}/zones/{}/dns_records".format(API_BASE, zone.id)
 
         content, data = self._normalize_record_data_for_api(type=type, data=data)
-        body = {"type": type, "name": name, "content": content}
+        body = {"type": type, "name": zone.hostname(name), "content": content}
 
         if data:
             body["data"] = data
@@ -377,17 +377,17 @@ class CloudFlareDNSDriver(DNSDriver):
         url = "{}/zones/{}/dns_records/{}".format(API_BASE, record.zone.id, record.id)
 
         content, data = self._normalize_record_data_for_api(type=type, data=data)
+        record_name = record.hostname if name is None else record.zone.hostname(name)
         body = {
             "type": record.type if type is None else type,
-            "name": record.hostname if name is None else name,
+            "name": record_name,
             "content": content,
-            "extra": record.extra or {},
         }
 
         if data:
             body["data"] = data
 
-        merge_valid_keys(body["extra"], RECORD_UPDATE_ATTRIBUTES, extra)
+        merge_valid_keys(body, RECORD_UPDATE_ATTRIBUTES, extra)
 
         self.connection.set_context({"record_id": record.id})
         response = self.connection.request(url, data=body, method="PUT")

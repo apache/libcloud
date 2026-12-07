@@ -45,6 +45,10 @@ class WorldWideDNSTests(unittest.TestCase):
         self.assertTrue(RecordType.SRV in record_types)
         self.assertTrue(RecordType.NS in record_types)
 
+    def test_reseller_id_is_applied_by_connection_to_every_request(self):
+        driver = WorldWideDNSDriver(*DNS_PARAMS_WORLDWIDEDNS, reseller_id="reseller-123")
+        self.assertEqual(driver.connection.add_default_params({})["ID"], "reseller-123")
+
     def test_list_zones_success(self):
         zones = self.driver.list_zones()
 

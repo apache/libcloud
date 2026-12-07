@@ -169,8 +169,8 @@ class NsOneDNSDriver(DNSDriver):
         :return: :class:`Record`
         """
         zone = self.get_zone(zone_id=zone_id)
-        parts = self.from_default_id(zone, record_id)
-        rdomain = zone.hostname(parts.name)
+        parts = self.from_default_id(zone, record_id, preserve_zone_suffix=True)
+        rdomain = zone._hostname_from_prefix(parts.name)
         action = f"/v1/zones/{zone.domain}/{rdomain}/{parts.type}"
         try:
             response = self.connection.request(action=action, method="GET")
