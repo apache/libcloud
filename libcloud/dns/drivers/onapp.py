@@ -365,6 +365,11 @@ class OnAppDNSDriver(DNSDriver):
         name = record.get("name")
         if name == "@":
             name = ""
+        elif name:
+            # OnApp returns record names relative to the zone. Expand before
+            # constructing Record so a relative name equal to the zone domain
+            # is not mistaken for the zone apex.
+            name = zone._hostname_from_prefix(name)
         type = record.get("type")
         ttl = record.get("ttl", None)
 

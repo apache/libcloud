@@ -53,6 +53,16 @@ class OnAppDNSTests(LibcloudTestCase):
         record = self.driver._format_record(None, RecordType.A, "192.0.2.1", None)
         self.assertEqual(record["name"], "@")
 
+    def test_to_record_preserves_provider_relative_name_ending_in_zone(self):
+        zone = Zone(id="1", domain="example.com", type="master", ttl=1200, driver=self.driver)
+        record = self.driver._to_record(
+            {"dns_record": {"id": "123", "name": "example.com", "type": "A", "ip": "192.0.2.1"}},
+            zone=zone,
+        )
+
+        self.assertEqual(record.name, "example.com")
+        self.assertEqual(record.hostname, "example.com.example.com")
+
     def test_list_zones_success(self):
         zones = self.driver.list_zones()
 
