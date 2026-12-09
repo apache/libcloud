@@ -151,6 +151,11 @@ Compute
 Storage
 ~~~~~~~
 
+- [Local Storage] Skip objects outside the requested prefix before reading their
+  filesystem metadata.
+  (#2241)
+  [Ishu Patel - @ishu7w]
+
 - [Local Storage] Delete the partially written file when ``download_object_range``
   fails and ``delete_on_failure`` is set.
   (GITHUB-2223)
