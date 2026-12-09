@@ -386,6 +386,7 @@ class NsOneTests(unittest.TestCase):
 
         payload = json.loads(request.call_args.kwargs["data"])
         self.assertEqual(payload["answers"], answers)
+        self.assertEqual(payload["ttl"], 600)
 
 
 class NsOneMockHttp(MockHttp):

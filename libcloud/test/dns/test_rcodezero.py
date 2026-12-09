@@ -75,6 +75,29 @@ class RcodeZeroDNSTestCase(LibcloudTestCase):
         self.assertEqual(payload[0]["type"], "A")
         self.assertEqual(payload[0]["records"], [{"content": "192.0.2.1"}])
 
+    def test_update_record_with_explicit_fqdn_normalizes_name(self):
+        record = Record(
+            id=None,
+            name="www",
+            data="192.0.2.9",
+            type=RecordType.A,
+            zone=self.test_zone,
+            driver=self.driver,
+            extra={},
+        )
+        self.driver.list_records = lambda zone: []
+        with mock.patch.object(self.driver.connection, "request") as request:
+            updated = self.driver.update_record(record, name=record.fqdn, data="192.0.2.10")
+
+        self.assertEqual(updated.name, "www")
+        self.assertEqual(updated.hostname, "www.example.at")
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(request.call_args.kwargs["method"], "PATCH")
+        self.assertEqual(payload[0]["name"], "www.example.at.")
+        self.assertEqual(payload[0]["type"], "A")
+        self.assertEqual(payload[0]["records"], [{"content": "192.0.2.10"}])
+
     def test_create_zone(self):
         extra = {"masters": ["193.0.2.2"]}
         zone = self.driver.create_zone("example.at", type="slave", extra=extra)

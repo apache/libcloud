@@ -282,6 +282,8 @@ class NsOneDNSDriver(DNSDriver):
         elif data_omitted and record.extra.get("answers") is not None:
             # Preserve all NS1 answer objects when performing a partial update.
             raw_data["answers"] = record.extra["answers"]
+        if extra is not None and extra.get("ttl") is not None:
+            raw_data["ttl"] = extra["ttl"]
         post_data = json.dumps(raw_data)
         try:
             response = self.connection.request(action=action, data=post_data, method="POST")

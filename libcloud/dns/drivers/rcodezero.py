@@ -434,6 +434,10 @@ class RcodeZeroDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
 
+        if name is not None and name != record.name:
+            # Normalize an explicitly supplied name (relative or fully
+            # qualified) to a zone-relative name before sending it.
+            name = record.zone.prefix(name)
         name = record.name if name is None else name
         type = record.type if type is None else type
         data = record.data if data is None else data
