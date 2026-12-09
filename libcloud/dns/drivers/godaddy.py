@@ -214,7 +214,7 @@ class GoDaddyDNSDriver(DNSDriver):
         id = self._get_id_of_record(name, type)
         return Record(
             id=id,
-            name=name,
+            name=zone._hostname_from_prefix(name) if name else name,
             type=type,
             data=data,
             zone=zone,
@@ -268,7 +268,7 @@ class GoDaddyDNSDriver(DNSDriver):
         id = self._get_id_of_record(name, type)
         return Record(
             id=id,
-            name=name,
+            name=record.zone._hostname_from_prefix(name) if name else name,
             type=type,
             data=data,
             zone=record.zone,

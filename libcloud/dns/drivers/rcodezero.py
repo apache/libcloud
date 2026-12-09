@@ -459,7 +459,7 @@ class RcodeZeroDNSDriver(DNSDriver):
 
         return Record(
             id=hashlib.md5(str(name + " " + data).encode("utf-8")).hexdigest(),  # nosec
-            name=name,
+            name=record.zone._hostname_from_prefix(name) if name else name,
             data=data,
             type=type,
             zone=record.zone,

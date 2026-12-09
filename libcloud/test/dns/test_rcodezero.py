@@ -108,6 +108,22 @@ class RcodeZeroDNSTestCase(LibcloudTestCase):
         records = self.driver.list_records(self.test_zone)
         self.assertEqual(len(records), 4)
 
+    def test_update_preserves_relative_name_ending_in_zone(self):
+        zone = Zone(id="zone", domain="example.at", type="master", ttl=0, driver=self.driver)
+        record = Record(
+            id="old-id",
+            name="www.example.at.example.at.",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+        )
+        with mock.patch.object(self.driver, "list_records", return_value=[record]):
+            with mock.patch.object(self.driver.connection, "request"):
+                updated = self.driver.update_record(record, data="192.0.2.2")
+        self.assertEqual(updated.name, "www.example.at")
+        self.assertEqual(updated.hostname, "www.example.at.example.at")
+
     def test_list_records_does_not_normalize_provider_name_twice(self):
         items = [
             {

@@ -99,6 +99,33 @@ class GandiTests(unittest.TestCase):
         self.assertEqual(record.type, RecordType.CNAME)
         self.assertEqual(record.data, "t.com")
 
+    def test_create_apex_uses_provider_marker(self):
+        zone = self.driver.list_zones()[0]
+        GandiMockHttp.history.clear()
+        self.driver.create_record("", zone, RecordType.A, "192.0.2.1")
+        add_call = GandiMockHttp.history[1].body.replace(">/n<", "><")
+        self.assertIn("<value><string>@</string></value>", add_call)
+
+    def test_update_apex_uses_provider_marker(self):
+        zone = self.driver.list_zones()[0]
+        record = next(record for record in self.driver.list_records(zone) if record.name == "")
+        GandiMockHttp.history.clear()
+        self.driver.update_record(record, data="192.0.2.2")
+        delete_call = GandiMockHttp.history[1].body.replace(">/n<", "><")
+        add_call = GandiMockHttp.history[2].body.replace(">/n<", "><")
+        self.assertIn("<value><string>@</string></value>", delete_call)
+        self.assertIn("<value><string>@</string></value>", add_call)
+
+    def test_get_apex_record_id_filters_provider_marker(self):
+        zone = self.driver.list_zones()[0]
+        with mock.patch.object(self.driver, "get_zone", return_value=zone):
+            with mock.patch.object(self.driver.connection, "request") as request:
+                request.return_value.object = [
+                    {"name": "@", "type": "MX", "value": "15 mx.example.com", "ttl": 300}
+                ]
+                self.driver.get_record(zone.id, "MX:")
+        self.assertEqual(request.call_args.args[3], {"name": "@", "type": "MX"})
+
     def test_get_record_preserves_legacy_relative_id_ending_in_zone(self):
         zone = self.driver.list_zones()[0]
         with mock.patch.object(self.driver, "get_zone", return_value=zone):

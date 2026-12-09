@@ -17,6 +17,8 @@ import sys
 import unittest
 
 from libcloud.test import MockHttp
+from libcloud.dns.base import Zone
+from libcloud.dns.types import RecordType
 from libcloud.utils.py3 import httplib
 from libcloud.dns.drivers.vultr import VultrDNSDriver, VultrDNSDriverV2
 from libcloud.test.file_fixtures import DNSFileFixtures
@@ -80,6 +82,22 @@ class VultrTests(unittest.TestCase):
         self.assertEqual(sent.url, "/v2/domains/example.com")
 
         self.assertTrue(response)
+
+    def test_list_records_preserves_dotted_relative_owner(self):
+        zone = Zone(
+            id="example.com", domain="example.com", type="master", ttl=300, driver=self.driver
+        )
+        item = {
+            "id": 88,
+            "name": "example.com",
+            "type": "A",
+            "data": "192.0.2.1",
+            "ttl": 300,
+            "priority": -1,
+        }
+        record = self.driver._to_record(item, zone)
+        self.assertEqual(record.name, "example.com")
+        self.assertEqual(record.hostname, "example.com.example.com")
 
     def test_list_records(self):
         zone = self.driver.list_zones()[0]

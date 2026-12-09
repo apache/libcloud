@@ -183,6 +183,21 @@ class GoDaddyTests(unittest.TestCase):
         payload = json.loads(request.call_args.kwargs["data"])
         self.assertEqual(payload[0]["name"], "example.com")
 
+    def test_create_and_update_preserve_relative_name_ending_in_zone(self):
+        zone = Zone(id="zone", domain="example.com", type="master", ttl=0, driver=self.driver)
+        with patch.object(self.driver.connection, "request") as request:
+            created = self.driver.create_record(
+                "example.com.example.com.", zone, RecordType.A, "192.0.2.1"
+            )
+        self.assertEqual(json.loads(request.call_args.kwargs["data"])[0]["name"], "example.com")
+        self.assertEqual(created.name, "example.com")
+        self.assertEqual(created.hostname, "example.com.example.com")
+
+        with patch.object(self.driver.connection, "request"):
+            updated = self.driver.update_record(created, data="192.0.2.2")
+        self.assertEqual(updated.name, "example.com")
+        self.assertEqual(updated.hostname, "example.com.example.com")
+
     def test_provider_relative_name_ending_in_zone_is_preserved(self):
         zone = Zone(id="zone", domain="example.com", type="master", ttl=300, driver=self.driver)
         record = self.driver._to_record(

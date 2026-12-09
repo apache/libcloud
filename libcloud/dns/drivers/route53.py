@@ -244,6 +244,12 @@ class Route53DNSDriver(DNSDriver):
         data = record.data if data is None else data
         effective_extra = dict(record.extra)
         effective_extra.update(extra or {})
+        # Drop fields which only apply to the previous RR type.
+        if type not in (RecordType.MX, RecordType.SRV):
+            effective_extra.pop("priority", None)
+        if type != RecordType.SRV:
+            effective_extra.pop("weight", None)
+            effective_extra.pop("port", None)
         extra = effective_extra
 
         # Multiple value records need to be handled specially - we need to
@@ -302,12 +308,7 @@ class Route53DNSDriver(DNSDriver):
 
         rrs = ET.SubElement(change, "ResourceRecordSet")
 
-        if record.name:
-            record_name = record.name + "." + record.zone.domain
-        else:
-            record_name = record.zone.domain
-
-        ET.SubElement(rrs, "Name").text = record_name
+        ET.SubElement(rrs, "Name").text = record.hostname
         ET.SubElement(rrs, "Type").text = self.RECORD_TYPE_MAP[record.type]
         ET.SubElement(rrs, "TTL").text = str(record.extra.get("ttl", "0"))
 

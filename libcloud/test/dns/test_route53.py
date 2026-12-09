@@ -525,6 +525,23 @@ class Route53Tests(unittest.TestCase):
         values = re.findall(r"<Value>(.*?)</Value>", Route53MockHttp.history[-1].body.decode())
         self.assertEqual(values, ["10 mx.example.com.", "10 mx.example.com."])
 
+    def test_update_type_change_drops_stale_mx_metadata(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=300, driver=self.driver)
+        record = Record(
+            id="MX:mail",
+            name="mail",
+            type=RecordType.MX,
+            data="mx.example.com.",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "priority": 10, "_multi_value": False},
+        )
+        with mock.patch.object(self.driver, "_with_record_set_metadata", return_value=record):
+            self.driver.update_record(record, type=RecordType.A, data="192.0.2.1")
+        values = re.findall(r"<Value>(.*?)</Value>", Route53MockHttp.history[-1].body.decode())
+        self.assertEqual(values, ["10 mx.example.com.", "192.0.2.1"])
+
     def test_srv_wire_value_restores_all_fields(self):
         self.assertEqual(
             self.driver._to_record_value(
@@ -556,6 +573,22 @@ class Route53Tests(unittest.TestCase):
 
         values = re.findall(r"<Value>(.*?)</Value>", Route53MockHttp.history[-1].body.decode())
         self.assertEqual(values, ["5 10 443 old.example.com.", "5 10 443 new.example.com."])
+
+    def test_delete_multi_value_dotted_relative_name_uses_record_hostname(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=300, driver=self.driver)
+        record = Record(
+            id="A:www.t.com",
+            name="www.t.com.t.com.",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "_multi_value": True, "_other_records": []},
+        )
+        self.driver._delete_multi_value_record(record)
+        xml = Route53MockHttp.history[-1].body.decode()
+        self.assertIn("<Name>www.t.com.t.com</Name>", xml)
 
     def test_delete_multi_value_record(self):
         zone = self.driver.list_zones()[0]

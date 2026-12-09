@@ -190,7 +190,7 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
         zid = int(zone_id)
         zone = self.get_zone(zone_id)
         rparts = self.from_default_id(zone, record_id, preserve_zone_suffix=True)
-        filter_opts = {"name": rparts.name, "type": rparts.type}
+        filter_opts = {"name": self._provider_record_name(rparts.name), "type": rparts.type}
         self.connection.set_context({"zone_id": zone_id})
         records = self.connection.request("domain.zone.record.list", zid, 0, filter_opts).object
 
@@ -216,6 +216,7 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
 
     def create_record(self, name, zone, type, data, extra=None):
         extra = extra or {}
+        name = zone.prefix(name)
         self._validate_record(None, name, type, data, extra)
 
         zid = int(zone.id)
@@ -223,7 +224,11 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
         value = data
         if type == RecordType.MX and extra and "priority" in extra:
             value = "{} {}".format(extra["priority"], data)
-        create = {"name": name, "type": self.RECORD_TYPE_MAP[type], "value": value}
+        create = {
+            "name": self._provider_record_name(name),
+            "type": self.RECORD_TYPE_MAP[type],
+            "value": value,
+        }
 
         if "ttl" in extra:
             create["ttl"] = extra["ttl"]
@@ -244,13 +249,16 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
         extra = effective_extra
         self._validate_record(record.id, name, type, data, extra)
 
-        filter_opts = {"name": record.name, "type": self.RECORD_TYPE_MAP[record.type]}
+        filter_opts = {
+            "name": self._provider_record_name(record.name),
+            "type": self.RECORD_TYPE_MAP[record.type],
+        }
 
         update_value = data
         if type == RecordType.MX and "priority" in extra:
             update_value = "{} {}".format(extra["priority"], data)
         update = {
-            "name": name,
+            "name": self._provider_record_name(name),
             "type": self.RECORD_TYPE_MAP[type],
             "value": update_value,
         }
@@ -271,7 +279,10 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
     def delete_record(self, record):
         zid = int(record.zone.id)
 
-        filter_opts = {"name": record.name, "type": self.RECORD_TYPE_MAP[record.type]}
+        filter_opts = {
+            "name": self._provider_record_name(record.name),
+            "type": self.RECORD_TYPE_MAP[record.type],
+        }
 
         with NewZoneVersion(self, record.zone) as vid:
             con = self.connection
@@ -282,3 +293,8 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
             return True
 
         raise RecordDoesNotExistError(value="No such record", driver=self, record_id=record.id)
+
+    @staticmethod
+    def _provider_record_name(name):
+        """Map Libcloud's empty apex name to Gandi's ``@`` marker."""
+        return "@" if name in (None, "") else name
