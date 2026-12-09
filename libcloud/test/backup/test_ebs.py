@@ -14,14 +14,21 @@
 # limitations under the License.
 
 from unittest import TestCase
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import requests_mock
 
 from libcloud.backup.drivers.ebs import EBSBackupDriver
+from libcloud.http import LibcloudConnection
 
 
 class EBSBackupDriverTests(TestCase):
+    def setUp(self):
+        connection = patch.object(EBSBackupDriver.connectionCls, "conn_class", LibcloudConnection)
+        connection.start()
+        self.addCleanup(connection.stop)
+
     def test_regional_endpoint(self):
         for region, host in [
             ("ap-south-1", "ec2.ap-south-1.amazonaws.com"),
