@@ -108,7 +108,7 @@ class DigitalOceanDNSTests(LibcloudTestCase):
 
         DigitalOceanDNSMockHttp.type = "CREATE"
         record = self.driver.create_record(
-            "sub", zone, RecordType.A, "234.56.78.90", extra={"ttl": 60}
+            "sub.testdomain.", zone, RecordType.A, "234.56.78.90", extra={"ttl": 60}
         )
 
         sent = DigitalOceanDNSMockHttp.history.pop()

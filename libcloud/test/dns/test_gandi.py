@@ -15,6 +15,7 @@
 
 import sys
 import unittest
+from unittest import mock
 
 from libcloud.dns.types import RecordType, ZoneDoesNotExistError, RecordDoesNotExistError
 from libcloud.utils.py3 import httplib
@@ -97,6 +98,17 @@ class GandiTests(unittest.TestCase):
         self.assertEqual(record.name, "wibble")
         self.assertEqual(record.type, RecordType.CNAME)
         self.assertEqual(record.data, "t.com")
+
+    def test_get_record_preserves_legacy_relative_id_ending_in_zone(self):
+        zone = self.driver.list_zones()[0]
+        with mock.patch.object(self.driver, "get_zone", return_value=zone):
+            with mock.patch.object(self.driver.connection, "request") as request:
+                request.return_value.object = [
+                    {"name": "www.t.com", "type": "A", "value": "192.0.2.1", "ttl": 300}
+                ]
+                self.driver.get_record(zone.id, "A:www.t.com")
+
+        self.assertEqual(request.call_args.args[3], {"name": "www.t.com", "type": "A"})
 
     def test_list_records_zone_does_not_exist(self):
         zone = self.driver.list_zones()[0]
@@ -238,6 +250,28 @@ class GandiTests(unittest.TestCase):
         self.assertEqual(updated_record.zone, record.zone)
         self.assertEqual(updated_record.type, RecordType.A)
         self.assertEqual(updated_record.data, "127.0.0.1")
+
+    def test_update_record_without_changes_preserves_existing_value(self):
+        zone = self.driver.list_zones()[0]
+        record = self.driver.list_records(zone=zone)[1]
+        GandiMockHttp.history.clear()
+
+        record.update()
+
+        sent = GandiMockHttp.history[2]
+        body = sent.body.replace(">/n<", "><")
+        self.assertIn("<value><string>208.111.35.173</string></value>", body)
+
+    def test_update_mx_preserves_priority_in_provider_value(self):
+        zone = self.driver.list_zones()[0]
+        record = next(r for r in self.driver.list_records(zone) if r.type == RecordType.MX)
+        priority = record.extra["priority"]
+        GandiMockHttp.history.clear()
+
+        self.driver.update_record(record, data="mail.example.com")
+
+        add_call = GandiMockHttp.history[2].body.replace(">/n<", "><")
+        self.assertIn(f"{priority} mail.example.com", add_call)
 
     def test_delete_zone(self):
         zone = self.driver.list_zones()[0]

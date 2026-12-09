@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import sys
+import json
 import unittest
 from unittest.mock import patch
 
@@ -120,7 +121,10 @@ class GoDaddyTests(unittest.TestCase):
             driver=self.driver,
         )
         record = self.driver.create_record(
-            zone=zone, name="www", type=RecordType.A, data="50.63.202.42"
+            zone=zone,
+            name="www.aperture-platform.com.",
+            type=RecordType.A,
+            data="50.63.202.42",
         )
 
         sent = GoDaddyMockHttp.history.pop()
@@ -139,7 +143,10 @@ class GoDaddyTests(unittest.TestCase):
     def test_update_record(self):
         record = self.driver.get_record("aperture-platform.com", "www:A")
         record = self.driver.update_record(
-            record=record, name="www", type=RecordType.A, data="50.63.202.22"
+            record=record,
+            name="www.aperture-platform.com.",
+            type=RecordType.A,
+            data="50.63.202.22",
         )
 
         sent = GoDaddyMockHttp.history.pop()
@@ -154,6 +161,47 @@ class GoDaddyTests(unittest.TestCase):
         self.assertEqual(record.name, "www")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.data, "50.63.202.22")
+
+    def test_update_explicit_relative_name_keeps_owner(self):
+        zone = Zone(
+            id="zone",
+            domain="example.com",
+            type="master",
+            ttl=None,
+            driver=self.driver,
+        )
+        record = self.driver._to_record(
+            {"name": "example.com", "type": "A", "data": "192.0.2.1", "ttl": 300},
+            zone,
+        )
+        self.assertEqual(record.name, "example.com")
+
+        with patch.object(self.driver.connection, "request") as request:
+            self.driver.update_record(record, name=record.name, data="192.0.2.2")
+
+        self.assertEqual(request.call_args.args[0], "/v1/domains/example.com/records/A/example.com")
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(payload[0]["name"], "example.com")
+
+    def test_provider_relative_name_ending_in_zone_is_preserved(self):
+        zone = Zone(id="zone", domain="example.com", type="master", ttl=300, driver=self.driver)
+        record = self.driver._to_record(
+            {"name": "www.example.com", "type": "A", "data": "192.0.2.1", "ttl": 300},
+            zone,
+        )
+        self.assertEqual(record.name, "www.example.com")
+        self.assertEqual(record.hostname, "www.example.com.example.com")
+
+    def test_update_record_data_only_preserves_name_and_type(self):
+        record = self.driver.get_record("aperture-platform.com", "www:A")
+        self.driver.update_record(record=record, data="50.63.202.22")
+
+        sent = GoDaddyMockHttp.history.pop()
+        self.assertEqual(sent.url, "/v1/domains/aperture-platform.com/records/A/www")
+        self.assertEqual(sent.json[0]["name"], "www")
+        self.assertEqual(sent.json[0]["type"], "A")
+        self.assertEqual(sent.json[0]["data"], "50.63.202.22")
+        self.assertEqual(sent.json[0]["ttl"], 600)
 
     def test_update_apex_record_uses_provider_marker_and_roundtrips_id(self):
         zone = Zone(

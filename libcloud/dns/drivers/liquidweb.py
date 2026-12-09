@@ -229,7 +229,7 @@ class LiquidWebDNSDriver(DNSDriver):
         record = self._to_record(response.objects[0], zone=zone)
         return record
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -256,10 +256,15 @@ class LiquidWebDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
         zone = record.zone
+        name = record.name if name is None else zone.prefix(name)
+        data = record.data if data is None else data
+        effective_extra = dict(record.extra)
+        if record.ttl is not None:
+            effective_extra.setdefault("ttl", record.ttl)
+        effective_extra.update(extra or {})
         action = "/v1/Network/DNS/Record/update"
         to_post = {"params": {"id": int(record.id), "name": name, "rdata": data}}
-        if extra is not None:
-            to_post["params"].update(extra)
+        to_post["params"].update(effective_extra)
         j_data = json.dumps(to_post)
         try:
             response = self.connection.request(action=action, method="PUT", data=j_data)

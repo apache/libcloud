@@ -225,6 +225,36 @@ class PowerDNSTestCase(LibcloudTestCase):
         self.assertEqual(updated.data, "192.0.2.1")
         self.assertEqual(updated.ttl, 600)
 
+    def test_update_disabled_record_preserves_disabled_state(self):
+        disabled_record = self.driver._to_record(
+            {"name": "www.example.com.", "type": "A", "ttl": 300},
+            self.test_zone,
+            {"content": "192.0.2.1", "disabled": True},
+        )
+        self.assertTrue(disabled_record.extra["disabled"])
+
+        disabled_record.update(data="192.0.2.2")
+        payload = PowerDNSMockHttp.history.pop().json
+        self.assertTrue(payload["rrsets"][-1]["records"][0]["disabled"])
+
+    def test_update_record_without_extra_preserves_ttl(self):
+        record = Record(
+            id=None,
+            name="www",
+            data="192.0.2.1",
+            type=RecordType.A,
+            zone=self.test_zone,
+            driver=self.driver,
+            ttl=300,
+        )
+
+        updated = self.driver.update_record(record, data="192.0.2.2")
+
+        payload = PowerDNSMockHttp.history.pop().json
+        self.assertEqual(payload["rrsets"][-1]["records"][0]["ttl"], 300)
+        self.assertEqual(payload["rrsets"][-1]["records"][0]["content"], "192.0.2.2")
+        self.assertEqual(updated.ttl, 300)
+
     def test_v4_uses_rooted_names_for_all_record_operations(self):
         self.driver.api_root = "/api/v1"
         with patch.object(self.driver.connection, "request", return_value=Mock()) as request:

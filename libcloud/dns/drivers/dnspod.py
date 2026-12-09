@@ -256,6 +256,7 @@ class DNSPodDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
         action = "/Record.Create"
+        name = zone.prefix(name)
         data = {
             "sub_domain": "@" if name in (None, "") else name,
             "value": data,
@@ -317,6 +318,10 @@ class DNSPodDNSDriver(DNSDriver):
         name = item.get("name") or item.get("sub_domain")
         if name == "@":
             name = ""
+        elif name:
+            # DNSPod returns the owner relative to the zone. Expand it before
+            # Record applies its FQDN normalization to preserve dotted labels.
+            name = zone._hostname_from_prefix(name)
         record = Record(
             id=item.get("id"),
             name=name,

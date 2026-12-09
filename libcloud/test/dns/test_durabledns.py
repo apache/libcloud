@@ -482,6 +482,42 @@ class DurableDNSTests(LibcloudTestCase):
         self.assertEqual(updated_record.extra.get("aux"), 0)
         self.assertEqual(updated_record.extra.get("ttl"), 4500)
 
+    def test_update_record_data_only_preserves_fields(self):
+        zone = Zone(
+            id="myzone.com.",
+            domain="myzone.com.",
+            type="master",
+            ttl=1300,
+            driver=self.driver,
+            extra={
+                "ns": "ns1.durabledns.com.",
+                "mbox": "mail.myzone.com",
+                "refresh": "13000",
+                "retry": 7200,
+                "expire": 1300,
+                "minimum": 13,
+                "xfer": "127.0.0.1",
+                "update_acl": "127.0.0.1",
+            },
+        )
+        record = Record(
+            id="353286987",
+            type=RecordType.A,
+            zone=zone,
+            name="record1",
+            data="192.168.0.1",
+            driver=self.driver,
+            extra={"aux": 1, "ttl": 3600},
+        )
+
+        updated_record = record.update(data="192.168.0.2")
+
+        sent = DurableDNSMockHttp.history.pop()
+        self.assertIn(":name>record1</", sent.body)
+        self.assertIn(":data>192.168.0.2</", sent.body)
+        self.assertIn(":ttl>3600</", sent.body)
+        self.assertEqual(updated_record.type, RecordType.A)
+
     def test_update_record_zone_does_not_exist(self):
         z_extra = {
             "ns": "ns1.durabledns.com.",

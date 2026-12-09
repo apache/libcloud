@@ -108,6 +108,20 @@ class RcodeZeroDNSTestCase(LibcloudTestCase):
         records = self.driver.list_records(self.test_zone)
         self.assertEqual(len(records), 4)
 
+    def test_list_records_does_not_normalize_provider_name_twice(self):
+        items = [
+            {
+                "name": "www.example.at.example.at.",
+                "type": "A",
+                "ttl": 300,
+                "records": [{"content": "192.0.2.1", "disabled": False}],
+            }
+        ]
+        records = self.driver._to_records(items, self.test_zone)
+        self.assertEqual(records[0].name, "www.example.at")
+        self.assertEqual(records[0].hostname, "www.example.at.example.at")
+        self.assertEqual(records[0].fqdn, "www.example.at.example.at.")
+
     def test_delete_one_value_from_apex_a_rrset(self):
         rrset = {
             "name": "example.at.",

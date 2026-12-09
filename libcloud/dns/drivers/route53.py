@@ -242,10 +242,9 @@ class Route53DNSDriver(DNSDriver):
             name = record.zone.fqdn(name)
         type = record.type if type is None else type
         data = record.data if data is None else data
-        extra = extra or record.extra
-
-        if not extra:
-            extra = record.extra
+        effective_extra = dict(record.extra)
+        effective_extra.update(extra or {})
+        extra = effective_extra
 
         # Multiple value records need to be handled specially - we need to
         # pass values for other records as well
@@ -333,6 +332,11 @@ class Route53DNSDriver(DNSDriver):
     def _to_record_value(self, data, extra):
         # "priority" is parsed out of the value by _to_record, so it needs to
         # be put back to reconstruct the value Route53 stores.
+
+        if extra and "weight" in extra and "port" in extra:
+            return "{} {} {} {}".format(
+                extra.get("priority", 0), extra["weight"], extra["port"], data
+            )
 
         if extra and "priority" in extra:
             return "{} {}".format(extra["priority"], data)
@@ -438,11 +442,13 @@ class Route53DNSDriver(DNSDriver):
         rrecs = ET.SubElement(rrs, "ResourceRecords")
 
         rrec = ET.SubElement(rrecs, "ResourceRecord")
-        ET.SubElement(rrec, "Value").text = record.data
+        ET.SubElement(rrec, "Value").text = self._to_record_value(record.data, record.extra)
 
         for other_record in other_records:
             rrec = ET.SubElement(rrecs, "ResourceRecord")
-            ET.SubElement(rrec, "Value").text = other_record["data"]
+            ET.SubElement(rrec, "Value").text = self._to_record_value(
+                other_record["data"], other_record.get("extra", {})
+            )
 
         # Re-create new (updated) records. Since we are updating a multi value
         # record, only a single record is updated and others are left as is.
@@ -491,9 +497,7 @@ class Route53DNSDriver(DNSDriver):
             rrecs = ET.SubElement(rrs, "ResourceRecords")
             rrec = ET.SubElement(rrecs, "ResourceRecord")
 
-            if "priority" in extra:
-                data = "{} {}".format(extra["priority"], data)
-            ET.SubElement(rrec, "Value").text = data
+            ET.SubElement(rrec, "Value").text = self._to_record_value(data, extra)
 
         uri = API_ROOT + "hostedzone/" + zone.id + "/rrset"
         data = ET.tostring(changeset)

@@ -182,6 +182,23 @@ class GandiLiveTests(unittest.TestCase):
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.data, "127.0.1.1")
 
+    def test_get_record_preserves_legacy_relative_id_ending_in_zone(self):
+        with patch.object(self.driver, "get_zone", return_value=self.test_zone):
+            with patch.object(self.driver.connection, "request") as request:
+                request.return_value.object = {
+                    "rrset_name": "www.example.com",
+                    "rrset_type": "A",
+                    "rrset_values": ["192.0.2.1"],
+                    "rrset_ttl": 300,
+                }
+                record = self.driver.get_record(self.test_zone.id, "A:www.example.com")
+
+        self.assertEqual(
+            request.call_args.kwargs["action"],
+            "/api/v5/domains/example.com/records/www.example.com/A",
+        )
+        self.assertEqual(record.name, "www.example.com")
+
     def test_create_record(self):
         record = self.driver.create_record(
             "alice", self.test_zone, "AAAA", "::1", extra={"ttl": 400}
@@ -262,6 +279,15 @@ class GandiLiveTests(unittest.TestCase):
         self.assertEqual(record.name, "bob")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.data, "192.168.0.2")
+
+    def test_update_record_ttl_only_preserves_existing_value(self):
+        record = self.driver.update_record(self.test_record, None, None, None, {"ttl": 500})
+
+        sent = GandiLiveMockHttp.history.pop()
+        self.assertEqual(sent.json["rrset_values"], ["127.0.0.1"])
+        self.assertEqual(sent.json["rrset_ttl"], 500)
+        self.assertEqual(record.data, "127.0.0.1")
+        self.assertEqual(record.ttl, 500)
 
     def test_delete_record(self):
         success = self.driver.delete_record(self.test_record)

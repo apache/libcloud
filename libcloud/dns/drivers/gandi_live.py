@@ -147,7 +147,7 @@ class GandiLiveDNSDriver(BaseGandiLiveDriver, DNSDriver):
 
     def get_record(self, zone_id, record_id):
         zone = self.get_zone(zone_id)
-        rparts = self.from_default_id(zone, record_id)
+        rparts = self.from_default_id(zone, record_id, preserve_zone_suffix=True)
         record_name = self._api_record_name(rparts.name)
         action = "{}/domains/{}/records/{}/{}".format(API_BASE, zone_id, record_name, rparts.type)
         try:
@@ -205,7 +205,11 @@ class GandiLiveDNSDriver(BaseGandiLiveDriver, DNSDriver):
     once, delete and recreate, potentially using ex_create_multi_value_record.
     """
 
-    def update_record(self, record, name, type, data, extra):
+    def update_record(self, record, name, type, data, extra=None):
+        data = record.data if data is None else data
+        effective_extra = dict(record.extra)
+        effective_extra.update(extra or {})
+        extra = effective_extra
         self._validate_record(record.id, record.name, record.type, data, extra)
         record_name = self._api_record_name(record.name)
 

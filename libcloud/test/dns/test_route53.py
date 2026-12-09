@@ -18,6 +18,7 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 from types import SimpleNamespace
+from unittest import mock
 
 from libcloud.test import MockHttp
 from libcloud.dns.base import Zone, Record
@@ -492,6 +493,69 @@ class Route53Tests(unittest.TestCase):
         self.assertIn("1 new.mx.example.com.", values)
         self.assertIn("5 ALT1.ASPMX.L.GOOGLE.COM.", values)
         self.assertIn("5 ALT2.ASPMX.L.GOOGLE.COM.", values)
+        delete_change = re.search(
+            r"<Change>.*?<Action>DELETE</Action>.*?</Change>", sent.body.decode(), re.S
+        )
+        self.assertIsNotNone(delete_change)
+        delete_values = re.findall(r"<Value>(.*?)</Value>", delete_change.group(0))
+        self.assertEqual(
+            delete_values,
+            [
+                "1 ASPMX.L.GOOGLE.COM.",
+                "5 ALT1.ASPMX.L.GOOGLE.COM.",
+                "5 ALT2.ASPMX.L.GOOGLE.COM.",
+                "10 ASPMX2.GOOGLEMAIL.COM.",
+                "10 ASPMX3.GOOGLEMAIL.COM.",
+            ],
+        )
+
+    def test_ttl_only_update_preserves_mx_priority(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=None, driver=self.driver)
+        record = Record(
+            id="MX:mail",
+            name="mail",
+            type=RecordType.MX,
+            data="mx.example.com.",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "priority": 10, "_multi_value": False},
+        )
+        self.driver.update_record(record, extra={"ttl": 600})
+        values = re.findall(r"<Value>(.*?)</Value>", Route53MockHttp.history[-1].body.decode())
+        self.assertEqual(values, ["10 mx.example.com.", "10 mx.example.com."])
+
+    def test_srv_wire_value_restores_all_fields(self):
+        self.assertEqual(
+            self.driver._to_record_value(
+                "service.example.com.", {"priority": 5, "weight": 10, "port": 443}
+            ),
+            "5 10 443 service.example.com.",
+        )
+
+    def test_srv_update_changeset_preserves_priority_weight_and_port(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=300, driver=self.driver)
+        record = Record(
+            id="SRV:service",
+            name="service",
+            type=RecordType.SRV,
+            data="old.example.com.",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={
+                "ttl": 300,
+                "priority": 5,
+                "weight": 10,
+                "port": 443,
+                "_multi_value": False,
+            },
+        )
+        with mock.patch.object(self.driver, "_with_record_set_metadata", return_value=record):
+            self.driver.update_record(record, data="new.example.com.")
+
+        values = re.findall(r"<Value>(.*?)</Value>", Route53MockHttp.history[-1].body.decode())
+        self.assertEqual(values, ["5 10 443 old.example.com.", "5 10 443 new.example.com."])
 
     def test_delete_multi_value_record(self):
         zone = self.driver.list_zones()[0]

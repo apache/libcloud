@@ -512,14 +512,15 @@ class RcodeZeroDNSDriver(DNSDriver):
             for record in item["records"]:
                 extra = {}
                 extra["disabled"] = record["disabled"]
-                # Normalize the provider's rooted owner name against the zone.
+                # Normalize the provider's rooted owner name to build the ID.
+                # Pass the original name to Record, which normalizes it once.
                 recordname = zone.prefix(item["name"])
                 records.append(
                     Record(
                         id=hashlib.md5(  # nosec
                             str(recordname + " " + record["content"]).encode("utf-8")
                         ).hexdigest(),
-                        name=recordname,
+                        name=item["name"],
                         data=record["content"],
                         type=item["type"],
                         zone=zone,

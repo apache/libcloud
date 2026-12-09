@@ -366,6 +366,19 @@ class WorldWideDNSTests(unittest.TestCase):
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.data, "0.0.0.1")
 
+    def test_update_record_data_only_preserves_name_and_type(self):
+        zone = self.driver.list_zones()[0]
+        record = self.driver.get_record(zone.id, "1")
+        WorldWideDNSMockHttp.history.clear()
+        WorldWideDNSMockHttp.type = "UPDATE_RECORD"
+
+        record.update(data="0.0.0.2")
+
+        request = WorldWideDNSMockHttp.history[0]
+        self.assertIn("www", request.query["S1"])
+        self.assertIn("A", request.query["T1"])
+        self.assertIn("0.0.0.2", request.query["D1"])
+
     def test_delete_zone_success(self):
         zone = self.driver.list_zones()[0]
         status = self.driver.delete_zone(zone=zone)

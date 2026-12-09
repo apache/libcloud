@@ -430,7 +430,12 @@ class PowerDNSDriver(DNSDriver):
             self.ex_server,
             record.zone.id,
         )
-        if extra is None or extra.get("ttl", None) is None:
+        effective_extra = dict(record.extra)
+        effective_extra.update(extra or {})
+        if record.ttl is not None:
+            effective_extra.setdefault("ttl", record.ttl)
+        extra = effective_extra
+        if extra.get("ttl") is None:
             raise ValueError("PowerDNS requires a ttl value for every record")
 
         if name is None or name == record.name:
@@ -445,7 +450,7 @@ class PowerDNSDriver(DNSDriver):
         if self._pdns_version() == 3:
             updated_record = {
                 "content": data,
-                "disabled": False,
+                "disabled": extra.get("disabled", False),
                 "name": hostname,
                 "ttl": extra["ttl"],
                 "type": type,
@@ -548,6 +553,7 @@ class PowerDNSDriver(DNSDriver):
             zone=zone,
             driver=self,
             ttl=item["ttl"],
+            extra={"disabled": record["disabled"]} if record and "disabled" in record else {},
         )
 
     def _to_records(self, items, zone):

@@ -267,6 +267,18 @@ class LiquidWebTests(unittest.TestCase):
         self.assertEqual(record1.data, "127.0.0.1")
         self.assertEqual(record1.extra.get("ttl"), 5600)
 
+    def test_update_record_data_only_preserves_fields(self):
+        LiquidWebMockHttp.type = "GET_RECORD_SUCCESS"
+        record = self.driver.get_record(zone_id="13", record_id="13")
+        LiquidWebMockHttp.type = ""
+
+        self.driver.update_record(record=record, data="127.0.0.2")
+
+        sent = LiquidWebMockHttp.history.pop()
+        self.assertEqual(sent.json["params"]["name"], "nerd.domain.com")
+        self.assertEqual(sent.json["params"]["rdata"], "127.0.0.2")
+        self.assertEqual(sent.json["params"]["ttl"], 300)
+
     def test_delete_record_success(self):
         LiquidWebMockHttp.type = "DELETE_RECORD_SUCCESS"
         record = self.test_record

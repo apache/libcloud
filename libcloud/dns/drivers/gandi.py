@@ -189,7 +189,7 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
     def get_record(self, zone_id, record_id):
         zid = int(zone_id)
         zone = self.get_zone(zone_id)
-        rparts = self.from_default_id(zone, record_id)
+        rparts = self.from_default_id(zone, record_id, preserve_zone_suffix=True)
         filter_opts = {"name": rparts.name, "type": rparts.type}
         self.connection.set_context({"zone_id": zone_id})
         records = self.connection.request("domain.zone.record.list", zid, 0, filter_opts).object
@@ -215,11 +215,15 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
                 raise RecordError("TTL must not excdeed 30 days", driver=self, record_id=record_id)
 
     def create_record(self, name, zone, type, data, extra=None):
+        extra = extra or {}
         self._validate_record(None, name, type, data, extra)
 
         zid = int(zone.id)
 
-        create = {"name": name, "type": self.RECORD_TYPE_MAP[type], "value": data}
+        value = data
+        if type == RecordType.MX and extra and "priority" in extra:
+            value = "{} {}".format(extra["priority"], data)
+        create = {"name": name, "type": self.RECORD_TYPE_MAP[type], "value": value}
 
         if "ttl" in extra:
             create["ttl"] = extra["ttl"]
@@ -231,12 +235,25 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
 
         return self._to_record(rec, zone)
 
-    def update_record(self, record, name, type, data, extra):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
+        name = record.name if name is None else record.zone.prefix(name)
+        type = record.type if type is None else type
+        data = record.data if data is None else data
+        effective_extra = dict(record.extra)
+        effective_extra.update(extra or {})
+        extra = effective_extra
         self._validate_record(record.id, name, type, data, extra)
 
         filter_opts = {"name": record.name, "type": self.RECORD_TYPE_MAP[record.type]}
 
-        update = {"name": name, "type": self.RECORD_TYPE_MAP[type], "value": data}
+        update_value = data
+        if type == RecordType.MX and "priority" in extra:
+            update_value = "{} {}".format(extra["priority"], data)
+        update = {
+            "name": name,
+            "type": self.RECORD_TYPE_MAP[type],
+            "value": update_value,
+        }
 
         if "ttl" in extra:
             update["ttl"] = extra["ttl"]

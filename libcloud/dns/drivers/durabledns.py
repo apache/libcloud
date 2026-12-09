@@ -522,7 +522,7 @@ class DurableDNSDriver(DNSDriver):
         zone = self.get_zone(zone.id)
         return zone
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -547,10 +547,13 @@ class DurableDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
         zone = record.zone
-        name = zone.prefix(name)
+        name = record.name if name is None else zone.prefix(name)
+        type = record.type if type is None else type
+        data = record.data if data is None else data
         if extra is None:
-            extra = record.extra
+            extra = dict(record.extra)
         else:
+            extra = dict(extra)
             extra_fields = ["aux", "ttl"]
             missing = set(extra_fields).difference(set(extra.keys()))
             for field in missing:

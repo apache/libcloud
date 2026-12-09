@@ -161,9 +161,10 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
 
         :rtype: :class:`Record`
         """
+        record_name = zone.prefix(name)
         params = {
             "type": self.RECORD_TYPE_MAP[type],
-            "name": "@" if name in (None, "") else name,
+            "name": "@" if record_name == "" else record_name,
             "data": data,
         }
         if extra:

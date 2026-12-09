@@ -59,6 +59,14 @@ class DNSPodDNSTests(unittest.TestCase):
     def test_one_equals_one(self):
         self.assertEqual(1, 1)
 
+    def test_provider_relative_name_ending_in_zone_is_preserved(self):
+        record = self.driver._to_record(
+            {"id": "17", "name": "www.test.com", "type": "A", "value": "192.0.2.1"},
+            self.test_zone,
+        )
+        self.assertEqual(record.name, "www.test.com")
+        self.assertEqual(record.hostname, "www.test.com.test.com")
+
     def test_list_zones_empty(self):
         DNSPodMockHttp.type = "EMPTY_ZONES_LIST"
         zones = self.driver.list_zones()
@@ -234,6 +242,19 @@ class DNSPodDNSTests(unittest.TestCase):
         self.assertEqual(record.name, "")
         self.assertEqual(record.data, "96.126.115.73")
         self.assertIsNone(record.ttl)
+
+    def test_create_record_normalizes_fqdn(self):
+        DNSPodMockHttp.type = "CREATE_RECORD_SUCCESS"
+        self.driver.create_record(
+            name="www.test.com.",
+            zone=self.test_zone,
+            type="A",
+            data="192.0.2.1",
+            extra={"ttl": 300, "record_line": "default"},
+        )
+        sent = DNSPodMockHttp.history[0]
+        data = parse_qs(sent.body)
+        self.assertEqual(data["sub_domain"], ["www"])
 
     def test_create_record_already_exists_error(self):
         DNSPodMockHttp.type = "RECORD_EXISTS"

@@ -196,7 +196,7 @@ class OnAppDNSDriver(DNSDriver):
 
         return record
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -225,7 +225,19 @@ class OnAppDNSDriver(DNSDriver):
         https://docs.onapp.com/display/52API/Edit+DNS+Records
         """
         zone = record.zone
-        dns_record = self._format_record(name, type, data, extra)
+        name = record.name if name is None else name
+        type = record.type if type is None else type
+        if data is None:
+            data = record.data.get("ip") if isinstance(record.data, dict) else record.data
+        effective_extra = dict(record.extra)
+        if isinstance(record.data, dict):
+            for field in ("priority", "hostname", "port", "weight", "txt"):
+                if field in record.data:
+                    effective_extra.setdefault(field, record.data[field])
+        if record.ttl is not None:
+            effective_extra.setdefault("ttl", record.ttl)
+        effective_extra.update(extra or {})
+        dns_record = self._format_record(name, type, data, effective_extra)
         dns_record_data = json.dumps({"dns_record": dns_record})
         self.connection.request(
             "/dns_zones/{}/records/{}.json".format(zone.id, record.id),

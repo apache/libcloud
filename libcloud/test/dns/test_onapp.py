@@ -14,8 +14,10 @@
 
 import sys
 import unittest
+from unittest.mock import patch
 
 from libcloud.test import MockHttp, LibcloudTestCase
+from libcloud.dns.base import Zone, Record
 from libcloud.dns.types import RecordType
 from libcloud.utils.py3 import httplib
 from libcloud.test.secrets import DNS_PARAMS_ONAPP
@@ -183,6 +185,23 @@ class OnAppDNSTests(LibcloudTestCase):
         self.assertEqual(record.data["ip"], "123.156.189.2")
         self.assertEqual(record.data["ttl"], 3600)
 
+    def test_update_record_with_string_data_preserves_content(self):
+        zone = Zone(id="1", domain="example.com", type="master", ttl=1200, driver=self.driver)
+        record = Record(
+            id="123",
+            name="www",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+        )
+        with patch.object(self.driver, "get_record", return_value=record):
+            self.driver.update_record(record)
+
+        sent = OnAppDNSMockHttp.history[-1]
+        self.assertEqual(sent.json["dns_record"]["ip"], "192.0.2.1")
+
     def test_update_record_success(self):
         record = self.driver.get_record(zone_id="1", record_id="123")
         OnAppDNSMockHttp.history.clear()
@@ -208,6 +227,19 @@ class OnAppDNSTests(LibcloudTestCase):
         self.assertEqual(record.ttl, 3600)
         self.assertEqual(record1.data["ip"], "123.156.189.2")
         self.assertEqual(record1.ttl, 4500)
+
+    def test_update_record_data_only_preserves_fields(self):
+        record = self.driver.get_record(zone_id="1", record_id="123")
+        OnAppDNSMockHttp.history.clear()
+        OnAppDNSMockHttp.type = "UPDATE"
+
+        self.driver.update_record(record=record, data="123.156.189.2")
+
+        sent = OnAppDNSMockHttp.history[0]
+        self.assertEqual(sent.json["dns_record"]["name"], "@")
+        self.assertEqual(sent.json["dns_record"]["type"], "A")
+        self.assertEqual(sent.json["dns_record"]["ip"], "123.156.189.2")
+        self.assertEqual(sent.json["dns_record"]["ttl"], 3600)
 
     def test_delete_record_success(self):
         record = self.driver.get_record(zone_id="1", record_id="123")

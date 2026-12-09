@@ -329,7 +329,7 @@ class PointDNSDriver(DNSDriver):
         zone = self._to_zone(response.object)
         return zone
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -354,9 +354,13 @@ class PointDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
         zone = record.zone
-        r_json = {"name": zone.hostname(name), "data": data, "record_type": type}
-        if extra is not None:
-            r_json.update(extra)
+        name = record.hostname if name is None else zone.hostname(name)
+        type = record.type if type is None else type
+        data = record.data if data is None else data
+        effective_extra = dict(record.extra)
+        effective_extra.update(extra or {})
+        r_json = {"name": name, "data": data, "record_type": type}
+        r_json.update(effective_extra)
         r_data = json.dumps({"zone_record": r_json})
         try:
             response = self.connection.request(
