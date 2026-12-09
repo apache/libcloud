@@ -271,6 +271,17 @@ class PointDNSTests(unittest.TestCase):
         self.assertEqual(sent.json["zone_record"]["data"], "1.2.3.8")
         self.assertEqual(sent.json["zone_record"]["ttl"], 3600)
 
+    def test_update_record_preserves_explicit_dotted_relative_name(self):
+        PointDNSMockHttp.type = "GET"
+        record = self.driver.get_record(zone_id="1", record_id="141")
+        record.name = "site.example.com"
+        PointDNSMockHttp.type = "UPDATE"
+
+        self.driver.update_record(record, name=record.name, data="1.2.3.8")
+
+        sent = PointDNSMockHttp.history.pop()
+        self.assertEqual(sent.json["zone_record"]["name"], "site.example.com.example.com")
+
     def test_update_record_with_error(self):
         PointDNSMockHttp.type = "GET"
         record = self.driver.get_record(zone_id="1", record_id="141")

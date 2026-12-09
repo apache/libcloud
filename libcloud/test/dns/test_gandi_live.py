@@ -289,6 +289,15 @@ class GandiLiveTests(unittest.TestCase):
         self.assertEqual(record.data, "127.0.0.1")
         self.assertEqual(record.ttl, 500)
 
+    def test_update_record_accepts_partial_arguments(self):
+        record = self.driver.update_record(self.test_record, data="192.0.2.9")
+
+        sent = GandiLiveMockHttp.history.pop()
+        self.assertEqual(sent.method, "PUT")
+        self.assertEqual(record.name, self.test_record.name)
+        self.assertEqual(record.type, self.test_record.type)
+        self.assertEqual(record.data, "192.0.2.9")
+
     def test_delete_record(self):
         success = self.driver.delete_record(self.test_record)
 

@@ -482,6 +482,29 @@ class DurableDNSTests(LibcloudTestCase):
         self.assertEqual(updated_record.extra.get("aux"), 0)
         self.assertEqual(updated_record.extra.get("ttl"), 4500)
 
+    def test_update_record_preserves_explicit_dotted_relative_name(self):
+        zone = Zone(
+            id="myzone.com.",
+            domain="myzone.com.",
+            type="master",
+            ttl=1300,
+            driver=self.driver,
+        )
+        record = Record(
+            id="353286987",
+            type=RecordType.A,
+            name="www",
+            data="192.168.0.1",
+            zone=zone,
+            driver=self.driver,
+            extra={"aux": 1, "ttl": 3600},
+        )
+        record.name = "www.myzone.com"
+        self.driver.update_record(record, name=record.name, data="192.168.0.2")
+
+        sent = DurableDNSMockHttp.history.pop()
+        self.assertIn(":name>www.myzone.com</", sent.body)
+
     def test_update_record_data_only_preserves_fields(self):
         zone = Zone(
             id="myzone.com.",

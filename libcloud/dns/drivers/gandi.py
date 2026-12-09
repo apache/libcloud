@@ -236,7 +236,7 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
         return self._to_record(rec, zone)
 
     def update_record(self, record, name=None, type=None, data=None, extra=None):
-        name = record.name if name is None else record.zone.prefix(name)
+        name = record.name if name is None or name == record.name else record.zone.prefix(name)
         type = record.type if type is None else type
         data = record.data if data is None else data
         effective_extra = dict(record.extra)

@@ -205,7 +205,7 @@ class GandiLiveDNSDriver(BaseGandiLiveDriver, DNSDriver):
     once, delete and recreate, potentially using ex_create_multi_value_record.
     """
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         data = record.data if data is None else data
         effective_extra = dict(record.extra)
         effective_extra.update(extra or {})

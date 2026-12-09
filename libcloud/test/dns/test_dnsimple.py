@@ -299,6 +299,23 @@ class DNSimplePartialUpdateTests(unittest.TestCase):
         self.assertEqual(payload["record"]["content"], "192.0.2.1")
         self.assertEqual(payload["record"]["ttl"], 3600)
 
+    def test_update_with_explicit_existing_dotted_relative_name(self):
+        record = Record(
+            id="2",
+            name="www",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=self.zone,
+            driver=self.driver,
+        )
+        record.name = "www.example.com"
+        response = SimpleNamespace(object={"record": {"name": record.name}})
+        with patch.object(self.driver.connection, "request", return_value=response) as request:
+            self.driver.update_record(record, name=record.name, data="192.0.2.2")
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(payload["record"]["name"], "www.example.com")
+
 
 class DNSimpleDNSMockHttp(MockHttp):
     fixtures = DNSFileFixtures("dnsimple")

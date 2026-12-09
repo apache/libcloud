@@ -197,7 +197,7 @@ class DNSimpleDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
         zone = record.zone
-        name = record.name if name is None else zone.prefix(name)
+        name = record.name if name is None or name == record.name else zone.prefix(name)
         data = record.data if data is None else data
         r_json = {"name": name, "content": data}
         effective_extra = {

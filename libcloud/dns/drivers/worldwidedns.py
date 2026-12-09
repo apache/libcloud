@@ -273,7 +273,7 @@ class WorldWideDNSDriver(DNSDriver):
         if extra and "entry" in extra and str(extra["entry"]) != record_id:
             raise WorldWideDNSError(value="Inconsistent 'entry' parameter", driver=self)
 
-        name = record.name if name is None else record.zone.prefix(name)
+        name = record.name if name is None or name == record.name else record.zone.prefix(name)
         type = record.type if type is None else type
         data = record.data if data is None else data
 

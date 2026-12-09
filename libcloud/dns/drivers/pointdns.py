@@ -354,7 +354,7 @@ class PointDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
         zone = record.zone
-        name = record.hostname if name is None else zone.hostname(name)
+        name = record.hostname if name is None or name == record.name else zone.hostname(name)
         type = record.type if type is None else type
         data = record.data if data is None else data
         effective_extra = dict(record.extra)

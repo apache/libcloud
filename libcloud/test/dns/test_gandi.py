@@ -262,6 +262,17 @@ class GandiTests(unittest.TestCase):
         body = sent.body.replace(">/n<", "><")
         self.assertIn("<value><string>208.111.35.173</string></value>", body)
 
+    def test_update_record_preserves_explicit_dotted_relative_name(self):
+        zone = self.driver.list_zones()[0]
+        record = self.driver.list_records(zone=zone)[1]
+        record.name = "www.t.com"
+        GandiMockHttp.history.clear()
+
+        self.driver.update_record(record, name=record.name, data=record.data)
+
+        add_call = GandiMockHttp.history[2].body.replace(">/n<", "><")
+        self.assertIn("<value><string>www.t.com</string></value>", add_call)
+
     def test_update_mx_preserves_priority_in_provider_value(self):
         zone = self.driver.list_zones()[0]
         record = next(r for r in self.driver.list_records(zone) if r.type == RecordType.MX)

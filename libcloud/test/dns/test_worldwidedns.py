@@ -379,6 +379,18 @@ class WorldWideDNSTests(unittest.TestCase):
         self.assertIn("A", request.query["T1"])
         self.assertIn("0.0.0.2", request.query["D1"])
 
+    def test_update_record_preserves_explicit_dotted_relative_name(self):
+        zone = self.driver.list_zones()[0]
+        record = self.driver.get_record(zone.id, "1")
+        record.name = "www.niteowebsponsoredthisone.com"
+        WorldWideDNSMockHttp.history.clear()
+        WorldWideDNSMockHttp.type = "UPDATE_RECORD"
+
+        self.driver.update_record(record, name=record.name, type=record.type, data="0.0.0.2")
+
+        request = WorldWideDNSMockHttp.history[0]
+        self.assertIn("www.niteowebsponsoredthisone.com", request.query["S1"])
+
     def test_delete_zone_success(self):
         zone = self.driver.list_zones()[0]
         status = self.driver.delete_zone(zone=zone)

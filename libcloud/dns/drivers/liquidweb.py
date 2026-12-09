@@ -256,7 +256,7 @@ class LiquidWebDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
         zone = record.zone
-        name = record.name if name is None else zone.prefix(name)
+        name = record.name if name is None or name == record.name else zone.prefix(name)
         data = record.data if data is None else data
         effective_extra = dict(record.extra)
         if record.ttl is not None:

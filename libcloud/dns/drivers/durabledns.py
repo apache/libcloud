@@ -547,7 +547,7 @@ class DurableDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
         zone = record.zone
-        name = record.name if name is None else zone.prefix(name)
+        name = record.name if name is None or name == record.name else zone.prefix(name)
         type = record.type if type is None else type
         data = record.data if data is None else data
         if extra is None:

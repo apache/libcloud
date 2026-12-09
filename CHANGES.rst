@@ -232,7 +232,7 @@ DNS
   about its format. The unsupported Zerigo DNS driver has been removed.
   (GITHUB-2065)
 
-  [Aaron Sierra - @aaron-sierra]
+  [Aaron Sierra - @aaron-sierra, Miguel Caballer - @micafer]
 
 - [Route53] Fix ``delete_record`` failing with ``RecordDoesNotExistError`` for
   records which are part of a multi value record set (e.g. MX). Route53 only
