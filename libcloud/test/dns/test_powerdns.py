@@ -237,6 +237,13 @@ class PowerDNSTestCase(LibcloudTestCase):
         payload = PowerDNSMockHttp.history.pop().json
         self.assertTrue(payload["rrsets"][-1]["records"][0]["disabled"])
 
+        updated_record = self.driver.update_record(disabled_record, data="192.0.2.3")
+        self.assertTrue(updated_record.extra["disabled"])
+        PowerDNSMockHttp.history.pop()
+        updated_record.update(data="192.0.2.4")
+        chained_payload = PowerDNSMockHttp.history.pop().json
+        self.assertTrue(chained_payload["rrsets"][-1]["records"][0]["disabled"])
+
     def test_update_record_without_extra_preserves_ttl(self):
         record = Record(
             id=None,

@@ -366,6 +366,27 @@ class NsOneTests(unittest.TestCase):
         self.assertEqual(updated.hostname, "www.example.com")
         self.assertEqual(updated.data, ["1.1.1.1"])
 
+    def test_partial_update_preserves_all_answer_objects(self):
+        answers = [
+            {"answer": ["192.0.2.1"], "region": "us-east"},
+            {"answer": ["192.0.2.2"], "region": "us-west"},
+        ]
+        item = {
+            "id": "record-id",
+            "domain": "www.example.com",
+            "zone": "example.com",
+            "type": "A",
+            "answers": answers,
+        }
+        record = self.driver._to_record(item, self.example_zone)
+        response = SimpleNamespace(parse_body=lambda: item)
+
+        with patch.object(self.driver.connection, "request", return_value=response) as request:
+            self.driver.update_record(record, extra={"ttl": 600})
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(payload["answers"], answers)
+
 
 class NsOneMockHttp(MockHttp):
     fixtures = DNSFileFixtures("nsone")

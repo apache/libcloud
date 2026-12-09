@@ -367,6 +367,19 @@ class RackspaceUSTests(unittest.TestCase):
         self.assertEqual(sent.json["name"], "foo4.bar.com.foo4.bar.com")
         self.assertEqual(updated_record.name, zone.domain)
 
+    def test_update_record_returns_updated_ttl(self):
+        zone = self.driver.list_zones()[0]
+        record = self.driver.list_records(zone=zone)[0]
+        new_ttl = 900
+        RackspaceMockHttp.history.clear()
+
+        updated_record = self.driver.update_record(record=record, extra={"ttl": new_ttl})
+
+        sent = RackspaceMockHttp.history.pop(0)
+        self.assertEqual(sent.json["ttl"], new_ttl)
+        self.assertEqual(updated_record.ttl, new_ttl)
+        self.assertEqual(updated_record.extra["ttl"], new_ttl)
+
     def test_delete_zone_success(self):
         zone = self.driver.list_zones()[0]
         sent = RackspaceMockHttp.history.clear()

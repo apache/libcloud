@@ -347,6 +347,7 @@ class RackspaceDNSDriver(DNSDriver, OpenStackDriverMixin):
                 "name": record.hostname,
                 "type": type,
                 "data": data,
+                "ttl": merged.get("ttl", record.ttl),
                 "driver": self,
                 "extra": merged,
             },

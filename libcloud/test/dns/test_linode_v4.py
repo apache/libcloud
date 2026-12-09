@@ -68,6 +68,31 @@ class LinodeTests(unittest.TestCase):
         self.assertEqual(record.data, "mail.test.com")
         self.assertEqual(record.ttl, 300)
 
+    def test_ns_relative_name_equal_to_zone_remains_relative(self):
+        zone = self.driver.list_zones()[0]
+        item = {
+            "id": 99,
+            "type": "NS",
+            "name": zone.domain,
+            "target": "ns.example.net",
+            "port": 0,
+            "weight": 0,
+            "priority": 0,
+            "service": None,
+            "protocol": None,
+            "tag": None,
+            "ttl_sec": 300,
+            "created": "2020-10-16T07:56:41",
+            "updated": "2020-10-16T07:56:41",
+        }
+
+        driver = self.driver
+        assert isinstance(driver, LinodeDNSDriverV4)
+        record = driver._to_record(item, zone)
+
+        self.assertEqual(record.name, zone.domain)
+        self.assertEqual(record.hostname, "test.com.test.com")
+
     def test_get_zone(self):
         zone = self.driver.get_zone("123")
 

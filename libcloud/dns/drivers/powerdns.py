@@ -508,6 +508,7 @@ class PowerDNSDriver(DNSDriver):
             zone=record.zone,
             driver=self,
             ttl=extra["ttl"],
+            extra={"disabled": extra["disabled"]} if "disabled" in extra else {},
         )
 
     def _to_zone(self, item):

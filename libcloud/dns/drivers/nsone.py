@@ -267,7 +267,8 @@ class NsOneDNSDriver(DNSDriver):
         existing_name = name is None or name == record.name
         name = record.name if name is None else name
         type = record.type if type is None else type
-        data = record.data if data is None else data
+        data_omitted = data is None
+        data = record.data if data_omitted else data
         hostname = record.hostname if existing_name else zone.hostname(name)
         action = "/v1/zones/{}/{}/{}".format(
             zone.domain,
@@ -277,7 +278,10 @@ class NsOneDNSDriver(DNSDriver):
         answers = data if isinstance(data, list) else [data]
         raw_data = {"answers": [{"answer": answers}]}
         if extra is not None and extra.get("answers"):
-            raw_data["answers"] = extra.get("answers")
+            raw_data["answers"] = extra["answers"]
+        elif data_omitted and record.extra.get("answers") is not None:
+            # Preserve all NS1 answer objects when performing a partial update.
+            raw_data["answers"] = record.extra["answers"]
         post_data = json.dumps(raw_data)
         try:
             response = self.connection.request(action=action, data=post_data, method="POST")
@@ -341,6 +345,7 @@ class NsOneDNSDriver(DNSDriver):
                 extra[key] = item.get(key)
         if item.get("answers") is not None:
             data = item.get("answers")[0]["answer"]
+            extra["answers"] = item["answers"]
         else:
             data = item.get("short_answers")
         rdomain = item["domain"]
