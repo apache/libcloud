@@ -110,6 +110,31 @@ class GoogleTests(GoogleTestCase):
         sent = GoogleDNSMockHttp.history.pop()
         self.assertEqual(sent.query["name"].pop(), "example.com.example.com.")
 
+    def test_get_record_in_root_zone_uses_single_root_dot(self):
+        from unittest.mock import patch
+
+        from libcloud.dns.base import Zone
+        from libcloud.dns.types import RecordDoesNotExistError
+
+        root_zone = Zone(id=".", domain=".", type="master", ttl=1, driver=self.driver)
+        captured = {}
+
+        class Response:
+            object = {"rrsets": []}
+
+        def request(action, method=None, params=None):
+            captured["params"] = params
+            return Response()
+
+        with (
+            patch.object(self.driver, "get_zone", return_value=root_zone),
+            patch.object(self.driver.connection, "request", side_effect=request),
+        ):
+            with self.assertRaises(RecordDoesNotExistError):
+                self.driver.get_record(".", "A:internal")
+
+        self.assertEqual(captured["params"]["name"], "internal.")
+
     def test_get_record_zone_does_not_exist(self):
         GoogleDNSMockHttp.type = "ZONE_DOES_NOT_EXIST"
 

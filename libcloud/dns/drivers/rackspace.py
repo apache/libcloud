@@ -343,7 +343,13 @@ class RackspaceDNSDriver(DNSDriver, OpenStackDriverMixin):
         updated_record = get_new_obj(
             obj=record,
             klass=Record,
-            attributes={"type": type, "data": data, "driver": self, "extra": merged},
+            attributes={
+                "name": record.hostname,
+                "type": type,
+                "data": data,
+                "driver": self,
+                "extra": merged,
+            },
         )
         return updated_record
 

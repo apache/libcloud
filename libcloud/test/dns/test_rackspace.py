@@ -354,6 +354,19 @@ class RackspaceUSTests(unittest.TestCase):
         self.assertEqual(updated_record.type, record.type)
         self.assertEqual(updated_record.data, "127.3.3.3")
 
+    def test_update_record_keeps_relative_name_ending_in_zone(self):
+        zone = self.driver.list_zones()[0]
+        record = self.driver.list_records(zone=zone)[0]
+        # Simulate a provider-relative owner which happens to equal the zone.
+        setattr(record, "name", zone.domain)
+        RackspaceMockHttp.history.clear()
+
+        updated_record = self.driver.update_record(record=record, data="127.3.3.3")
+
+        sent = RackspaceMockHttp.history.pop(0)
+        self.assertEqual(sent.json["name"], "foo4.bar.com.foo4.bar.com")
+        self.assertEqual(updated_record.name, zone.domain)
+
     def test_delete_zone_success(self):
         zone = self.driver.list_zones()[0]
         sent = RackspaceMockHttp.history.clear()
