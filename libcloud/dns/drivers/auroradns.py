@@ -372,7 +372,7 @@ class AuroraDNSDriver(DNSDriver):
         rdata = {}
 
         if name is not None:
-            rdata["name"] = record.zone.prefix(name)
+            rdata["name"] = record.name if name == record.name else record.zone.prefix(name)
 
         if type is not None:
             rdata["type"] = self.RECORD_TYPE_MAP[type]

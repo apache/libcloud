@@ -14,6 +14,7 @@
 
 import sys
 import json
+from unittest import mock
 
 from libcloud.test import MockHttp, LibcloudTestCase, unittest
 from libcloud.dns.base import Zone
@@ -161,6 +162,27 @@ class AuroraDNSDriverTests(LibcloudTestCase):
             data=None,
         )
         self.assertEqual(json.loads(AuroraDNSDriverMockHttp.last_request_body)["name"], "www")
+
+    def test_update_record_preserves_matching_relative_name(self):
+        zone = self.driver.get_zone("example.com")
+        record = self.driver.get_record(zone.id, "5592f1ff")
+        # Provider-relative names can themselves end with the zone domain.
+        record.name = "www.example.com"
+
+        with mock.patch.object(
+            self.driver.connection,
+            "request",
+            wraps=self.driver.connection.request,
+        ) as request:
+            self.driver.update_record(
+                record=record,
+                name=record.name,
+                type=None,
+                data=None,
+            )
+
+        body = json.loads(request.call_args_list[0].kwargs["data"])
+        self.assertEqual(body["name"], "www.example.com")
 
     def test_delete_record(self):
         zone = self.driver.get_zone("example.com")
