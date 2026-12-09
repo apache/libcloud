@@ -34,6 +34,7 @@ from libcloud.common.openstack_identity import (
     get_class_for_auth_version,
 )
 from libcloud.compute.drivers.openstack import OpenStack_1_0_NodeDriver
+from libcloud.compute.types import LibcloudError
 from libcloud.test.compute.test_openstack import (
     OpenStackMockHttp,
     OpenStack_2_0_MockHttp,
@@ -780,6 +781,19 @@ class OpenStackIdentity_3_0_Connection_OIDC_access_token_project_idTests(unittes
 
         expected_msg = "Project project_id100 not found"
         self.assertRaisesRegex(ValueError, expected_msg, auth.authenticate)
+
+    def test_get_project_id_no_projects_accessible(self):
+        auth = OpenStackIdentity_3_0_Connection_OIDC_access_token(
+            auth_url="http://none",
+            user_id="idp",
+            key="token",
+            token_scope="project",
+            tenant_name="oidc",
+        )
+        auth.request = Mock(return_value=Mock(status=200, body='{"projects": []}'))
+
+        expected_msg = "No projects accessible with the provided credentials"
+        self.assertRaisesRegex(LibcloudError, expected_msg, auth._get_project_id, token="token")
 
 
 class OpenStackIdentity_2_0_Connection_VOMSTests(unittest.TestCase):

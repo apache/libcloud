@@ -1838,19 +1838,29 @@ class OpenStackIdentity_3_0_Connection_OIDC_access_token(OpenStackIdentity_3_0_C
         elif response.status in [httplib.OK, httplib.CREATED]:
             try:
                 body = json.loads(response.body)
+                projects = body.get("projects") or []
                 # We use domain_name in both cases of the scoped tokens
                 # as we have used tenant as the protocol
                 if self.domain_name and self.domain_name != "Default":
-                    for project in body["projects"]:
+                    for project in projects:
                         if self.domain_name in [project["name"], project["id"]]:
                             return project["id"]
                     raise ValueError("Project %s not found" % (self.domain_name))
-                else:
-                    return body["projects"][0]["id"]
+                elif projects:
+                    return projects[0]["id"]
             except ValueError as e:
                 raise e
             except Exception as e:
                 raise MalformedResponseError("Failed to parse JSON", e)
+
+            # No project is accessible with this token (e.g. an identity
+            # provider token whose project assignment has expired), which
+            # is not a malformed response - surface it as a clear error.
+            raise LibcloudError(
+                "No projects accessible with the provided credentials "
+                "(identity provider: %s)" % (self.user_id),
+                driver=self.driver,
+            )
         else:
             raise MalformedResponseError(
                 "Malformed response", driver=self.driver, body=response.body
