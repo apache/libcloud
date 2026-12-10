@@ -8,6 +8,13 @@ Changes in Apache Libcloud 4.0.0
 Common
 ~~~~~~
 
+- Raise a clear ``ValueError`` when OpenStack Identity returns no projects for
+  a user, instead of failing with an ``IndexError`` while selecting the first
+  project.
+
+  (#2267)
+  [Miguel Caballer - @micafer]
+
 - Remove obsolete Dimension Data (Compute, Backup, and Load Balancer) and
   Internet Solutions (Compute) drivers, along with their associated documentation
   and tests.
