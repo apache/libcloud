@@ -1,11 +1,277 @@
 Changelog
 =========
 
+
+Changes in Apache Libcloud 4.0.0
+--------------------------------
+
+Common
+~~~~~~
+
+- Raise a clear ``ValueError`` when OpenStack Identity returns no projects for
+  a user, instead of failing with an ``IndexError`` while selecting the first
+  project.
+
+  (#2267)
+  [Miguel Caballer - @micafer]
+
+- Remove obsolete Dimension Data (Compute, Backup, and Load Balancer) and
+  Internet Solutions (Compute) drivers, along with their associated documentation
+  and tests.
+
+  (#2231)
+  [Samuel Marks - @SamuelMarks, Miguel Caballer - @micafer]
+
+- Accept bracketed IPv6 endpoint URLs, with default or explicit ports, in the
+  shared connection class.
+  (GITHUB-2220)
+  [Jatin Pandey - @satiricalguru]
+
+- Fix ``MinimalRetry`` and ``Retry`` skipping the initial request and raising
+  ``TypeError`` when the retry timeout is zero or negative. The initial request
+  now runs once, returning its result or propagating its exception without
+  sleeping.
+  (GITHUB-2199)
+  [Zhe Chen - @zhechen-cs]
+
+- Respect the ``no_proxy`` / ``NO_PROXY`` environment variable so an explicitly
+  configured proxy is bypassed for matching hosts.
+  (GITHUB-2077)
+  [Sanjay Santhanam - @Sanjays2402]
+
+- Move tests to python 3.12.
+  (#2152)
+  [Miguel Caballer - @micafer]
+
+- [Utils] Fix ``str2dicts`` turning a line without a value, such as ``vnc``,
+  into a bogus ``{"vn": "vnc"}`` entry. The check for a missing space compared
+  the ``str.find`` result against 0 instead of -1. Such lines are now skipped
+  as intended. This affects responses parsed by the CloudSigma 1.0 driver.
+  (#2246)
+  [@aad1tyaaaaa]
+
+- [Utils] Fix ``is_valid_ip_address`` raising ``ValueError`` instead of
+  returning ``False`` for an address containing an embedded null byte
+  (e.g. ``"1.2.3.4\x00"``). ``socket.inet_pton`` raises ``ValueError`` rather
+  than ``OSError`` in that case, which was not caught.
+  (#2185)
+  [Ashish - @Ashishjob]
+
+- [Utils] Fix ``parse_date`` returning a timestamp one microsecond short for
+  some fractional seconds (e.g. ``.000249`` was parsed as 248 microseconds),
+  because the fraction went through a float.
+  (#2243)
+  [@aad1tyaaaaa]
+
+- [Utils] Fix ``get_pubkey_openssh_fingerprint`` returning a wrong fingerprint
+  for Ed25519 keys and raising ``binascii.Error`` for ECDSA keys. The function
+  assumed a 7 character ``ssh-rsa`` key type prefix. This also affects the
+  ``fingerprint`` attribute of key pairs returned by the Vultr driver.
+  (#2229)
+  [0z5a - @0z5a]
+
+- [Utils] Fix ``parse_date`` raising ``TypeError`` for valid ISO 8601 strings
+  without a time or without seconds, such as ``2020-01-01`` or
+  ``2020-01-01T10:20Z``. Missing time fields now default to zero (and a
+  missing month or day to 1), as in upstream pyiso8601.
+  (#2245)
+  [@aad1tyaaaaa]
+
+Compute
+~~~~~~~
+
+- [OVH] Remove the static location mapping and use the location code returned
+  by the API as both the location ID and name, avoiding failures for codes not
+  known to Libcloud.
+  (#2219)
+  [Miguel Caballer - @micafer]
+
+- [OVH] Change the ``ex_keyname`` argument to ``auth`` in ``create_node()`` to
+  match the implementation in EC2.
+  (#2148)
+  [ali-corpo & Miguel Caballer - @micafer]
+
+- [CloudSigma] Fix ``ex_list_tags()`` in the API v2 driver to use ``/tags/``
+  instead of ``/tags/detail/``, avoiding HTTP 404 errors when listing tags.
+  (GITHUB-2195)
+  [Robert Jenkin - @rjcloudsigma]
+
+- [GCE] Preserve completed results and pending node names on the exception
+  raised when bulk node creation times out, allowing callers to recover or
+  clean up resources without losing track of them.
+  (GITHUB-1589)
+  [Ishu Patel - @ishu7w]
+
+- [EC2] Allow Elastic IP association with a specific network interface, so
+  instances with multiple interfaces can select the required target. Existing
+  calls continue to associate by instance ID.
+  (GITHUB-1799)
+  [Ishu Patel - @ishu7w]
+
+- [OpenStack] Select service catalog endpoints by service type without filtering
+  by the default service name. The service name is only used as a filter when
+  explicitly provided via ``ex_force_service_name``.
+
+  (#2074)
+  [Miguel Caballer - @micafer]
+
+- [Compute] Unify ``NodeDriver`` method signatures across drivers.
+
+  Driver implementations now preserve the standard argument order and
+  optionality declared by ``NodeDriver``. Provider-specific arguments follow
+  the standard arguments and are optional. ``list_nodes`` is excluded because
+  its ``*args, **kwargs`` contract is intentionally unrestricted.
+
+  This can be a backward-incompatible change for code which passes arguments
+  positionally to affected methods.
+
+  (#2170)
+  [Miguel Caballer - @micafer]
+
+- [DigitalOcean] Include IPv6 addresses in ``Node.public_ips`` and
+  ``Node.private_ips``. Only the ``v4`` networks were inspected, and each
+  address overwrote the previous one, so a droplet's public IPv6 address was
+  silently dropped.
+  (GITHUB-1738)
+  [Sanjay Santhanam - @Sanjays2402]
+
+- [SSH] Support paramiko 4
+
+  RSA key support has been removed as of paramiko 4, so only import it
+  and check if the version number is less than 4.
+  (#2135)
+  [Steve Kowalik - @s-t-e-v-e-n-k]
+
+- [Azure ARM] Fix ``create_node`` failing with a JSON serialization error when
+  ``ex_customdata`` is provided. The base64 encoded custom data is now decoded
+  to a ``str`` and both ``str`` and ``bytes`` inputs are accepted.
+  (GITHUB-1893)
+  [Sanjay Santhanam - @Sanjays2402]
+
+- [UpCloud]
+
+  Add new functions to complete the Upcloud driver and move it to the
+  last API version 1.3
+  (#2147)
+  [Miguel Caballer - @micafer]
+
+Storage
+~~~~~~~
+
+- [Local Storage] Skip objects outside the requested prefix before reading their
+  filesystem metadata.
+  (#2241)
+  [Ishu Patel - @ishu7w]
+
+- [Local Storage] Delete the partially written file when ``download_object_range``
+  fails and ``delete_on_failure`` is set.
+  (GITHUB-2223)
+  [Rahul - @raamrutsagarb25-tech]
+
+- [S3] Fix ``get_object_cdn_url`` computing invalid signatures when using
+  a non-standard port
+  (#2222)
+  [Valentin Lorentz - @progval]
+
+- [S3] Add ``ex_allow_path_double_slashes`` to preserve object key slashes
+  per driver without changing the global URL normalization setting.
+  (GITHUB-1654)
+  [Shubham Padkonde - @Shubham-Padkonde]
+
+- [Local] Stream range downloads in bounded chunks without reading the entire
+  source file or buffering the complete range before writing it to disk.
+  (GITHUB-2191)
+  [Neha Mahesh - @mneha05]
+
+- [Local Storage] Fix upload errors being suppressed when locking is disabled
+  with ``ex_use_locking=False``. The original exception now propagates instead
+  of the upload appearing to succeed.
+  (#2204)
+  [@JunaidAhamed-7777]
+
+- [Local Storage] Release the thread lock if IPC lock acquisition fails,
+  allowing the same lock object to be reused after a timeout or error.
+  (#2203)
+
+- [Local Storage] Prevent source objects from being deleted when
+  ``download_object`` is called with a destination that resolves
+  to the source file.
+  (#2201)
+  [Zhe Chen - @zhechen-cs]
+
+- [Storage] Prevent path traversal when downloading objects to a directory by
+  using only the object name's basename as the local filename.
+  (#2206)
+  [Miguel Caballer - @micafer]
+
+- [Azure Blobs] Fix SAS signatures for percent-encoded object paths by using
+  the decoded path in the canonicalized resource while preserving the encoded
+  path in the returned URL.
+  (GITHUB-1805)
+  [Jack Chen - @nightcityblade]
+
+- [S3] Fix ``chunk_size`` argument being ignored by
+  ``download_object_as_stream`` and ``download_object_range_as_stream``. The
+  requested chunk size is now passed through to the underlying iterator
+  instead of the hardcoded default.
+  (GITHUB-1798)
+
+  [Sanjay Santhanam - @Sanjays2402]
+
+- [Azure Blobs] Fix ``chunk_size`` argument being ignored by
+  ``download_object_as_stream`` and ``download_object_range_as_stream``. The
+  requested chunk size is now forwarded to the underlying iterator instead of
+  always using ``AZURE_DOWNLOAD_CHUNK_SIZE``.
+  (GITHUB-1698)
+
+  [Sanjay Santhanam - @Sanjays2402]
+
+DNS
+~~~
+
+- [Route53] Fix ``delete_record`` failing with ``RecordDoesNotExistError`` for
+  records which are part of a multi value record set (e.g. MX). Route53 only
+  accepts a DELETE changeset which lists every value in the record set, so the
+  values of the other records in the set are now included, mirroring how
+  ``update_record`` already handles multi value records.
+  (GITHUB-1831)
+  [Sanjay Santhanam - @Sanjays2402]
+
+- [Cloudflare] Fix ``list_record_types`` advertising the unsupported ``URL``
+  record type instead of ``LOC``. The ``RECORD_TYPE_MAP`` entry was keyed on
+  ``RecordType.URL`` while its value was ``"LOC"``; the key is now
+  ``RecordType.LOC`` so Cloudflare's supported ``LOC`` record type is reported
+  and the unsupported ``URL`` type is not.
+  (#2175)
+  [Uttam Limbani - @uttam12331]
+
+- [BuddyNS, DNSPod, LuaDNS, NsOne] Fix the shared class-level ``errors`` and
+  ``objects`` lists in the four DNS response classes. The lists now live on
+  each response instance, so parsed records no longer accumulate across
+  responses and error state no longer leaks between requests.
+  (GITHUB-2216)
+  [Hisernberg - @Hisernberg]
+
+Container
+~~~~~~~~~
+
+- [Docker] Fix ``deploy_container()`` overriding the image's default command
+  with ``['None']`` when no command is supplied. Explicit commands retain
+  their existing parsing behavior.
+  (GITHUB-2226, #2228)
+  [@fbccsz]
+
 Changes in Apache Libcloud 3.9.1
 --------------------------------
 
 Compute
 ~~~~~~~
+
+- [VSphere] Add verify_ssl option
+
+  Add verify_ssl option, to enable the user to avoid SSL verification explicitly.
+  (#2128)
+  [Miguel Caballer - @micafer]
 
 - [OpenStack] Initial Blazar support
 
@@ -31,6 +297,10 @@ Compute
 - [Azure ARM, Amazon S3] Add signed upload to azure and s3.
   (#2058)
   [Pablo Nicolás Estevez - @Polandia94]
+
+- [RcodeZero]: Fix issue when adding a record where a record with a different type already exists
+  (#2038)
+  [Michael Braunöder - @MikeAT]
 
 DNS
 ~~~~
@@ -2502,7 +2772,7 @@ Compute
 ~~~~~~~
 
 - [ARM] Support OS disk size definition on node creation (#1196)
-  [Vojta Bartoš]
+  [Vojta Bartoš]
 
 - [Digital Ocean] Support floating IPs (#1177)
   [Rick van de Loo]

@@ -15,8 +15,8 @@
 """
 NTT CIS Driver
 """
+
 import re
-import sys
 
 from libcloud.utils.py3 import ET, urlencode, basestring, ensure_string
 from libcloud.utils.xml import findall, findtext, fixxpath
@@ -281,8 +281,10 @@ class NttCisNodeDriver(NodeDriver):
     def create_node(
         self,
         name,
+        size,
         image,
-        auth,
+        location=None,
+        auth=None,
         ex_network_domain=None,
         ex_primary_nic_private_ipv4=None,
         ex_primary_nic_vlan=None,
@@ -1351,7 +1353,6 @@ class NttCisNodeDriver(NodeDriver):
 
         update_node = ET.Element("enableSnapshotService", {"xmlns": TYPES_URN})
         window_id = window
-        plan = plan
         update_node.set("serverId", node)
         ET.SubElement(update_node, "servicePlan").text = plan
         ET.SubElement(update_node, "windowId").text = window_id
@@ -4729,12 +4730,7 @@ class NttCisNodeDriver(NodeDriver):
             if not isinstance(ex_tagid_value_pairs, dict):
                 raise ValueError("ex_tagid_value_pairs must be a dictionary.")
 
-            if sys.version_info[0] < 3:
-                tagid_items = ex_tagid_value_pairs.iteritems()
-            else:
-                tagid_items = ex_tagid_value_pairs.items()
-
-            for k, v in tagid_items:
+            for k, v in ex_tagid_value_pairs.items():
                 tag_elem = ET.SubElement(server_uncustomized_elm, "tagById")
                 ET.SubElement(tag_elem, "tagKeyId").text = k
 
@@ -4745,12 +4741,7 @@ class NttCisNodeDriver(NodeDriver):
             if not isinstance(ex_tagname_value_pairs, dict):
                 raise ValueError("ex_tagname_value_pairs must be a dictionary")
 
-            if sys.version_info[0] < 3:
-                tags_items = ex_tagname_value_pairs.iteritems()
-            else:
-                tags_items = ex_tagname_value_pairs.items()
-
-            for k, v in tags_items:
+            for k, v in ex_tagname_value_pairs.items():
                 tag_name_elem = ET.SubElement(server_uncustomized_elm, "tag")
                 ET.SubElement(tag_name_elem, "tagKeyName").text = k
 

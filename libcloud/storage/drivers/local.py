@@ -17,7 +17,6 @@
 Provides storage driver for working with local filesystem
 """
 
-
 import os
 import time
 import errno
@@ -28,9 +27,9 @@ from hashlib import sha256
 
 from libcloud.utils.py3 import u, relpath
 from libcloud.common.base import Connection
-from libcloud.utils.files import read_in_chunks, exhaust_iterator
+from libcloud.utils.files import read_in_chunks
 from libcloud.common.types import LibcloudError
-from libcloud.storage.base import Object, Container, StorageDriver
+from libcloud.storage.base import CHUNK_SIZE, Object, Container, StorageDriver
 from libcloud.storage.types import (
     ObjectError,
     ObjectDoesNotExistError,
@@ -60,7 +59,7 @@ class NoOpLockLocalStorage:
         return True
 
     def __exit__(self, type, value, traceback):
-        return value
+        return False
 
 
 class LockLocalStorage:
@@ -103,13 +102,17 @@ class LockLocalStorage:
                 "in %s seconds" % (self.path, lock_acquire_timeout)
             )
 
-        success = self.ipc_lock.acquire(blocking=True, timeout=lock_acquire_timeout)
+        try:
+            success = self.ipc_lock.acquire(blocking=True, timeout=lock_acquire_timeout)
 
-        if not success:
-            raise LibcloudError(
-                "Failed to acquire IPC lock (%s) for path %s "
-                "in %s seconds" % (self.ipc_lock_path, self.path, lock_acquire_timeout)
-            )
+            if not success:
+                raise LibcloudError(
+                    "Failed to acquire IPC lock (%s) for path %s "
+                    "in %s seconds" % (self.ipc_lock_path, self.path, lock_acquire_timeout)
+                )
+        except BaseException:
+            self.thread_lock.release()
+            raise
 
     def __exit__(self, type, value, traceback):
         if self.thread_lock.locked():
@@ -277,9 +280,14 @@ class LocalStorageDriver(StorageDriver):
                 continue
             yield self._make_container(container_name)
 
-    def _get_objects(self, container):
+    def _get_objects(self, container, prefix=None):
         """
-        Recursively iterate through the file-system and return the object names
+        Recursively iterate through the file-system and return matching objects.
+
+        :param container: Container instance.
+        :type container: :class:`Container`
+        :param prefix: Filter objects starting with this object-name prefix.
+        :type prefix: ``str``
         """
 
         cpath = self.get_container_cdn_url(container, check=True)
@@ -293,7 +301,9 @@ class LocalStorageDriver(StorageDriver):
             for name in files:
                 full_path = os.path.join(folder, name)
                 object_name = relpath(full_path, start=cpath)
-                yield self._make_object(container, object_name)
+                # Filter names before reading metadata and constructing objects.
+                if prefix is None or object_name.startswith(prefix):
+                    yield self._make_object(container, object_name)
 
     def iterate_container_objects(self, container, prefix=None, ex_prefix=None):
         """
@@ -313,10 +323,8 @@ class LocalStorageDriver(StorageDriver):
         """
         prefix = self._normalize_prefix_argument(prefix, ex_prefix)
 
-        objects = self._get_objects(container)
-        objects = sorted(objects, key=lambda o: o.name)
-
-        return self._filter_listed_container_objects(objects, prefix)
+        objects = self._get_objects(container, prefix=prefix)
+        return iter(sorted(objects, key=lambda o: o.name))
 
     def get_container(self, container_name):
         """
@@ -452,6 +460,8 @@ class LocalStorageDriver(StorageDriver):
 
         try:
             shutil.copy(obj_path, file_path)
+        except shutil.SameFileError:
+            return False
         except OSError:
             if delete_on_failure:
                 try:
@@ -500,29 +510,47 @@ class LocalStorageDriver(StorageDriver):
             obj=obj, start_bytes=start_bytes, end_bytes=end_bytes
         )
 
-        with open(file_path, "wb") as fp:
-            fp.write(exhaust_iterator(iterator))
+        try:
+            with open(file_path, "wb") as fp:
+                for chunk in iterator:
+                    fp.write(chunk)
+        except Exception:
+            if delete_on_failure and os.path.exists(file_path):
+                try:
+                    os.remove(file_path)
+                except OSError:
+                    # Don't let a failure to clean up the partially
+                    # written file mask the original download exception.
+                    pass
+            raise
 
         return True
 
     def download_object_range_as_stream(self, obj, start_bytes, end_bytes=None, chunk_size=None):
         self._validate_start_and_end_bytes(start_bytes=start_bytes, end_bytes=end_bytes)
+        chunk_size = chunk_size or CHUNK_SIZE
+        if chunk_size < 0:
+            raise ValueError("chunk_size must be greater than 0")
 
         path = self.get_object_cdn_url(obj)
         with open(path, "rb") as obj_file:
-            file_size = len(obj_file.read())
+            file_size = os.fstat(obj_file.fileno()).st_size
 
             if end_bytes and end_bytes > file_size:
                 raise ValueError("end_bytes is larger than file size")
 
             if end_bytes is None:
-                read_bytes = (file_size - start_bytes) + 1
+                read_bytes = file_size - start_bytes
             else:
                 read_bytes = end_bytes - start_bytes
 
             obj_file.seek(start_bytes)
-            data = obj_file.read(read_bytes)
-            yield data
+            while read_bytes > 0:
+                data = obj_file.read(min(chunk_size, read_bytes))
+                if not data:
+                    break
+                read_bytes -= len(data)
+                yield data
 
     def upload_object(
         self,

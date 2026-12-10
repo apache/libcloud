@@ -758,7 +758,7 @@ class OpenStackIdentityConnection(ConnectionUserAndKey):
         return response
 
     def morph_action_hook(self, action):
-        (_, _, _, request_path) = self._tuple_from_url(self.auth_url)
+        _, _, _, request_path = self._tuple_from_url(self.auth_url)
 
         if request_path == "":
             # No path is provided in the auth_url, use action passed to this
@@ -791,7 +791,9 @@ class OpenStackIdentityConnection(ConnectionUserAndKey):
         )
 
         time_tuple_expires = expires.utctimetuple()
-        time_tuple_now = datetime.datetime.utcnow().utctimetuple()
+        time_tuple_now = (
+            datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None).utctimetuple()
+        )
 
         if time_tuple_now < time_tuple_expires:
             return True
@@ -1844,7 +1846,10 @@ class OpenStackIdentity_3_0_Connection_OIDC_access_token(OpenStackIdentity_3_0_C
                             return project["id"]
                     raise ValueError("Project %s not found" % (self.domain_name))
                 else:
-                    return body["projects"][0]["id"]
+                    if body["projects"]:
+                        return body["projects"][0]["id"]
+                    else:
+                        raise ValueError("No projects found for the user")
             except ValueError as e:
                 raise e
             except Exception as e:

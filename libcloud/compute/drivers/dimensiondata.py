@@ -16,8 +16,6 @@
 Dimension Data Driver
 """
 
-import sys
-
 from libcloud.utils.py3 import ET, urlencode, basestring, ensure_string
 from libcloud.utils.xml import findall, findtext, fixxpath
 from libcloud.compute.base import (
@@ -105,7 +103,7 @@ class DimensionDataNodeDriver(NodeDriver):
     connectionCls = DimensionDataConnection
     name = "DimensionData"
     website = "http://www.dimensiondata.com/"
-    type = Provider.DIMENSIONDATA
+    type = Provider.NTTA
     features = {"create_node": ["password"]}
     api_version = 1.0
 
@@ -272,8 +270,10 @@ class DimensionDataNodeDriver(NodeDriver):
     def create_node(
         self,
         name,
+        size,
         image,
-        auth,
+        location=None,
+        auth=None,
         ex_network_domain=None,
         ex_primary_nic_private_ipv4=None,
         ex_primary_nic_vlan=None,
@@ -305,7 +305,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = False
-        >>> DimensionData = get_driver(Provider.DIMENSIONDATA)
+        >>> DimensionData = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # Password
@@ -340,7 +340,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # Password
@@ -1942,7 +1942,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # Get location
@@ -3015,7 +3015,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # Get location
@@ -3055,7 +3055,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # Get location
@@ -3109,7 +3109,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # Get location
@@ -3234,7 +3234,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # IP Address collection
@@ -3327,7 +3327,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> ip_address_list_id = '5e7c323f-c885-4e4b-9a27-94c44217dbd3'
@@ -3370,7 +3370,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # Get location
@@ -3411,7 +3411,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # Get specific portlist by ID
@@ -3449,7 +3449,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # Get location
@@ -3539,7 +3539,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # Port Collection
@@ -3625,7 +3625,7 @@ class DimensionDataNodeDriver(NodeDriver):
         >>>
         >>> # Get dimension data driver
         >>> libcloud.security.VERIFY_SSL_CERT = True
-        >>> cls = get_driver(Provider.DIMENSIONDATA)
+        >>> cls = get_driver(Provider.NTTA)
         >>> driver = cls('myusername','mypassword', region='dd-au')
         >>>
         >>> # Delete Port List
@@ -3938,12 +3938,7 @@ class DimensionDataNodeDriver(NodeDriver):
             if not isinstance(ex_tagid_value_pairs, dict):
                 raise ValueError("ex_tagid_value_pairs must be a dictionary.")
 
-            if sys.version_info[0] < 3:
-                tagid_items = ex_tagid_value_pairs.iteritems()
-            else:
-                tagid_items = ex_tagid_value_pairs.items()
-
-            for k, v in tagid_items:
+            for k, v in ex_tagid_value_pairs.items():
                 tag_elem = ET.SubElement(server_uncustomized_elm, "tagById")
                 ET.SubElement(tag_elem, "tagKeyId").text = k
 
@@ -3954,12 +3949,7 @@ class DimensionDataNodeDriver(NodeDriver):
             if not isinstance(ex_tagname_value_pairs, dict):
                 raise ValueError("ex_tagname_value_pairs must be a dictionary")
 
-            if sys.version_info[0] < 3:
-                tags_items = ex_tagname_value_pairs.iteritems()
-            else:
-                tags_items = ex_tagname_value_pairs.items()
-
-            for k, v in tags_items:
+            for k, v in ex_tagname_value_pairs.items():
                 tag_name_elem = ET.SubElement(server_uncustomized_elm, "tag")
                 ET.SubElement(tag_name_elem, "tagKeyName").text = k
 
