@@ -20,7 +20,7 @@ from libcloud.http import LibcloudConnection
 from libcloud.test import MockHttp, LibcloudTestCase
 from libcloud.utils.py3 import httplib, assertRaisesRegex
 from libcloud.common.types import InvalidCredsError
-from libcloud.compute.base import NodeImage
+from libcloud.compute.base import NodeImage, NodeLocation
 from libcloud.test.secrets import DIGITALOCEAN_v1_PARAMS, DIGITALOCEAN_v2_PARAMS
 from libcloud.utils.iso8601 import UTC
 from libcloud.test.file_fixtures import ComputeFileFixtures
@@ -81,6 +81,24 @@ class DigitalOcean_v2_Tests(LibcloudTestCase):
         image = images[0]
         self.assertTrue(image.id is not None)
         self.assertTrue(image.name is not None)
+
+    def test_list_images_filters_by_location(self):
+        images = self.driver.list_images()
+        self.assertEqual([image.id for image in images], ["119192817", "449676376", "449676856"])
+
+        location = NodeLocation(id="nyc3", name="New York 3", country="US", driver=self.driver)
+        self.assertEqual([image.id for image in self.driver.list_images(location)], ["449676856"])
+
+        location = NodeLocation(id="sfo1", name="San Francisco 1", country="US", driver=self.driver)
+        self.assertEqual(self.driver.list_images(location), [])
+
+    def test_list_images_with_unreported_regions(self):
+        DigitalOceanComputeMockHttp.type = "NO_REGIONS"
+        images = self.driver.list_images()
+        self.assertEqual([image.extra["regions"] for image in images], [[], [], ["nyc1", "nyc3"]])
+
+        location = NodeLocation(id="nyc1", name="New York 1", country="US", driver=self.driver)
+        self.assertEqual([image.id for image in self.driver.list_images(location)], ["449676856"])
 
     def test_list_sizes_success(self):
         sizes = self.driver.list_sizes()
@@ -451,6 +469,12 @@ class DigitalOceanComputeMockHttp(MockHttp):
     def _v2_images(self, method, url, body, headers):
         body = self.fixtures.load("list_images.json")
         return (httplib.OK, body, {}, httplib.responses[httplib.OK])
+
+    def _v2_images_NO_REGIONS(self, method, url, body, headers):
+        response = json.loads(self.fixtures.load("list_images.json"))
+        response["images"][0].pop("regions")
+        response["images"][1]["regions"] = None
+        return (httplib.OK, json.dumps(response), {}, httplib.responses[httplib.OK])
 
     def _v2_sizes(self, method, url, body, headers):
         body = self.fixtures.load("list_sizes.json")
