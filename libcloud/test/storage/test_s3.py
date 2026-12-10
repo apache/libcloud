@@ -423,6 +423,32 @@ class S3Tests(unittest.TestCase):
         expected_sig = b64_hmac.decode("utf-8")
         self.assertEqual(sig, expected_sig)
 
+    def test_signature_includes_subresources(self):
+        # Multipart upload requests carry sub-resources which are part of the signed resource
+        cases = [
+            ("POST", {"uploads": ""}, "/bucket/object?uploads"),
+            (
+                "PUT",
+                {"uploadId": "abc", "partNumber": 1, "Expires": "1700000000"},
+                "/bucket/object?partNumber=1&uploadId=abc",
+            ),
+        ]
+        for method, params, resource in cases:
+            sig = BaseS3Connection.get_auth_signature(
+                method=method,
+                headers={},
+                params=params,
+                expires="1700000000",
+                secret_key="ssssh!",
+                path="/bucket/object",
+                vendor_prefix="x-amz",
+            )
+            string_to_sign = "{}\n\n\n1700000000\n{}".format(method, resource)
+            b64_hmac = base64.b64encode(
+                hmac.new(b("ssssh!"), b(string_to_sign), digestmod=sha1).digest()
+            )
+            self.assertEqual(sig, b64_hmac.decode("utf-8"))
+
     def test_bucket_is_located_in_different_region(self):
         self.mock_response_klass.type = "DIFFERENT_REGION"
         try:
