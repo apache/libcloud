@@ -333,6 +333,7 @@ class AuroraDNSDriver(DNSDriver):
         if name is None:
             name = ""
 
+        name = zone.prefix(name)
         rdata = {"name": name, "type": self.RECORD_TYPE_MAP[type], "content": data}
 
         rdata = self.__merge_extra_data(rdata, extra)
@@ -371,7 +372,7 @@ class AuroraDNSDriver(DNSDriver):
         rdata = {}
 
         if name is not None:
-            rdata["name"] = name
+            rdata["name"] = record.name if name == record.name else record.zone.prefix(name)
 
         if type is not None:
             rdata["type"] = self.RECORD_TYPE_MAP[type]
@@ -607,7 +608,7 @@ class AuroraDNSDriver(DNSDriver):
         if len(record["name"]) == 0:
             name = None
         else:
-            name = record["name"]
+            name = zone._hostname_from_prefix(record["name"])
 
         extra = {}
         extra["created"] = record["created"]

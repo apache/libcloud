@@ -204,6 +204,7 @@ class GoDaddyDNSDriver(DNSDriver):
 
         :rtype: :class:`Record`
         """
+        name = zone.prefix(name)
         new_record = self._format_record(name, type, data, extra)
         self.connection.request(
             "/v1/domains/%s/records" % (zone.domain),
@@ -213,7 +214,7 @@ class GoDaddyDNSDriver(DNSDriver):
         id = self._get_id_of_record(name, type)
         return Record(
             id=id,
-            name=name,
+            name=zone._hostname_from_prefix(name) if name else name,
             type=type,
             data=data,
             zone=zone,
@@ -222,7 +223,7 @@ class GoDaddyDNSDriver(DNSDriver):
             extra=extra,
         )
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -246,22 +247,34 @@ class GoDaddyDNSDriver(DNSDriver):
 
         :rtype: :class:`Record`
         """
-        new_record = self._format_record(name, type, data, extra)
+        if name is None or name == record.name:
+            name = record.name
+        else:
+            name = record.zone.prefix(name)
+        type = record.type if type is None else type
+        data = record.data if data is None else data
+        effective_extra = dict(record.extra)
+        if record.ttl is not None:
+            effective_extra.setdefault("ttl", record.ttl)
+        effective_extra.update(extra or {})
+        new_record = self._format_record(name, type, data, effective_extra)
         self.connection.request(
-            "/v1/domains/{}/records/{}/{}".format(record.zone.domain, record.type, record.name),
+            "/v1/domains/{}/records/{}/{}".format(
+                record.zone.domain, record.type, record.name or "@"
+            ),
             method="PUT",
             data=json.dumps([new_record]),
         )
         id = self._get_id_of_record(name, type)
         return Record(
             id=id,
-            name=name,
+            name=record.zone._hostname_from_prefix(name) if name else name,
             type=type,
             data=data,
             zone=record.zone,
             driver=self,
             ttl=new_record["ttl"],
-            extra=extra,
+            extra=effective_extra,
         )
 
     def get_record(self, zone_id, record_id):
@@ -411,6 +424,8 @@ class GoDaddyDNSDriver(DNSDriver):
     def _format_record(self, name, type, data, extra):
         if extra is None:
             extra = {}
+        if name in (None, ""):
+            name = "@"
         new_record = {}
         if type == RecordType.SRV:
             new_record = {
@@ -465,6 +480,13 @@ class GoDaddyDNSDriver(DNSDriver):
         type = self._string_to_record_type(item["type"])
         name = item["name"]
         id = self._get_id_of_record(name, type)
+        if name == "@":
+            name = ""
+        elif name:
+            # GoDaddy returns owner names relative to the zone. Expand them
+            # before Record normalizes the FQDN, so a relative name equal to
+            # or ending in the zone domain is not mistaken for an FQDN.
+            name = zone._hostname_from_prefix(name)
         record = Record(
             id=id,
             name=name,
@@ -486,6 +508,7 @@ class GoDaddyDNSDriver(DNSDriver):
         return GoDaddyTLD(name=item["name"], tld_type=item["type"])
 
     def _get_id_of_record(self, name, type):
+        name = "@" if name in (None, "") else name
         return "{}:{}".format(name, type)
 
     def _ex_connection_class_kwargs(self):

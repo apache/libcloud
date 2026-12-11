@@ -186,18 +186,21 @@ class PowerDNSDriver(DNSDriver):
         if extra is None or extra.get("ttl", None) is None:
             raise ValueError("PowerDNS requires a ttl value for every record")
 
+        hostname = zone.hostname(name)
+        if self._pdns_version() == 4:
+            hostname = zone.fqdn(name)
         if self._pdns_version() == 3:
             record = {
                 "content": data,
                 "disabled": False,
-                "name": name,
+                "name": hostname,
                 "ttl": extra["ttl"],
                 "type": type,
             }
             payload = {
                 "rrsets": [
                     {
-                        "name": name,
+                        "name": hostname,
                         "type": type,
                         "changetype": "REPLACE",
                         "records": [record],
@@ -213,7 +216,7 @@ class PowerDNSDriver(DNSDriver):
             payload = {
                 "rrsets": [
                     {
-                        "name": name,
+                        "name": hostname,
                         "type": type,
                         "changetype": "REPLACE",
                         "ttl": extra["ttl"],
@@ -281,7 +284,7 @@ class PowerDNSDriver(DNSDriver):
             raise ValueError(msg)
         payload = {"name": domain, "kind": "Native"}
         payload.update(extra)
-        zone_id = domain + "."
+        zone_id = "=2E" if domain == "." else domain + "."
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="POST")
         except BaseHTTPError as e:
@@ -306,7 +309,10 @@ class PowerDNSDriver(DNSDriver):
             self.ex_server,
             record.zone.id,
         )
-        payload = {"rrsets": [{"name": record.name, "type": record.type, "changetype": "DELETE"}]}
+        record_name = record.hostname
+        if self._pdns_version() == 4:
+            record_name = record.fqdn
+        payload = {"rrsets": [{"name": record_name, "type": record.type, "changetype": "DELETE"}]}
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="PATCH")
         except BaseHTTPError:
@@ -398,7 +404,7 @@ class PowerDNSDriver(DNSDriver):
         response = self.connection.request(action=action, method="GET")
         return self._to_zones(response)
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -424,22 +430,36 @@ class PowerDNSDriver(DNSDriver):
             self.ex_server,
             record.zone.id,
         )
-        if extra is None or extra.get("ttl", None) is None:
+        effective_extra = dict(record.extra)
+        effective_extra.update(extra or {})
+        if record.ttl is not None:
+            effective_extra.setdefault("ttl", record.ttl)
+        extra = effective_extra
+        if extra.get("ttl") is None:
             raise ValueError("PowerDNS requires a ttl value for every record")
 
+        if name is None or name == record.name:
+            name = record.name
+            hostname = record.hostname
+        else:
+            hostname = record.zone.hostname(name)
+        type = record.type if type is None else type
+        data = record.data if data is None else data
+        if self._pdns_version() == 4:
+            hostname = record.fqdn if name == record.name else record.zone.fqdn(name)
         if self._pdns_version() == 3:
             updated_record = {
                 "content": data,
-                "disabled": False,
-                "name": name,
+                "disabled": extra.get("disabled", False),
+                "name": hostname,
                 "ttl": extra["ttl"],
                 "type": type,
             }
             payload = {
                 "rrsets": [
-                    {"name": record.name, "type": record.type, "changetype": "DELETE"},
+                    {"name": record.hostname, "type": record.type, "changetype": "DELETE"},
                     {
-                        "name": name,
+                        "name": hostname,
                         "type": type,
                         "changetype": "REPLACE",
                         "records": [updated_record],
@@ -455,20 +475,22 @@ class PowerDNSDriver(DNSDriver):
                 "disabled": disabled,
                 "set-ptr": False,
             }
-            payload = {
-                "rrsets": [
-                    {
-                        "name": name,
-                        "type": type,
-                        "changetype": "REPLACE",
-                        "ttl": extra["ttl"],
-                        "records": [updated_record],
-                    }
-                ]
+            replace_rrset = {
+                "name": hostname,
+                "type": type,
+                "changetype": "REPLACE",
+                "ttl": extra["ttl"],
+                "records": [updated_record],
             }
+            payload = {"rrsets": []}
+            if hostname != record.fqdn or type != record.type:
+                payload["rrsets"].append(
+                    {"name": record.fqdn, "type": record.type, "changetype": "DELETE"}
+                )
+            payload["rrsets"].append(replace_rrset)
 
             if "comment" in extra:
-                payload["rrsets"][0]["comments"] = extra["comment"]
+                replace_rrset["comments"] = extra["comment"]
 
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="PATCH")
@@ -480,12 +502,13 @@ class PowerDNSDriver(DNSDriver):
             raise e
         return Record(
             id=None,
-            name=name,
+            name=record.hostname if name == record.name else name,
             data=data,
             type=type,
             zone=record.zone,
             driver=self,
             ttl=extra["ttl"],
+            extra={"disabled": extra["disabled"]} if "disabled" in extra else {},
         )
 
     def _to_zone(self, item):
@@ -531,6 +554,7 @@ class PowerDNSDriver(DNSDriver):
             zone=zone,
             driver=self,
             ttl=item["ttl"],
+            extra={"disabled": record["disabled"]} if record and "disabled" in record else {},
         )
 
     def _to_records(self, items, zone):

@@ -146,18 +146,21 @@ class GandiLiveDNSDriver(BaseGandiLiveDriver, DNSDriver):
     """
 
     def get_record(self, zone_id, record_id):
-        record_type, name = record_id.split(":", 1)
-        action = "{}/domains/{}/records/{}/{}".format(API_BASE, zone_id, name, record_type)
+        zone = self.get_zone(zone_id)
+        rparts = self.from_default_id(zone, record_id, preserve_zone_suffix=True)
+        record_name = self._api_record_name(rparts.name)
+        action = "{}/domains/{}/records/{}/{}".format(API_BASE, zone_id, record_name, rparts.type)
         try:
             record = self.connection.request(action=action, method="GET")
         except ResourceNotFoundError:
             raise RecordDoesNotExistError(
                 value="", driver=self.connection.driver, record_id=record_id
             )
-        return self._to_record(record.object, self.get_zone(zone_id))[0]
+        return self._to_record(record.object, zone)[0]
 
     def create_record(self, name, zone, type, data, extra=None):
         self._validate_record(None, name, type, data, extra)
+        name = self._api_record_name(zone.prefix(name))
 
         action = "{}/domains/{}/records".format(API_BASE, zone.id)
 
@@ -202,13 +205,18 @@ class GandiLiveDNSDriver(BaseGandiLiveDriver, DNSDriver):
     once, delete and recreate, potentially using ex_create_multi_value_record.
     """
 
-    def update_record(self, record, name, type, data, extra):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
+        data = record.data if data is None else data
+        effective_extra = dict(record.extra)
+        effective_extra.update(extra or {})
+        extra = effective_extra
         self._validate_record(record.id, record.name, record.type, data, extra)
+        record_name = self._api_record_name(record.name)
 
         action = "{}/domains/{}/records/{}/{}".format(
             API_BASE,
             record.zone.id,
-            record.name,
+            record_name,
             self.RECORD_TYPE_MAP[record.type],
         )
 
@@ -253,10 +261,11 @@ class GandiLiveDNSDriver(BaseGandiLiveDriver, DNSDriver):
     """
 
     def delete_record(self, record):
+        record_name = self._api_record_name(record.name)
         action = "{}/domains/{}/records/{}/{}".format(
             API_BASE,
             record.zone.id,
-            record.name,
+            record_name,
             self.RECORD_TYPE_MAP[record.type],
         )
         try:
@@ -357,6 +366,7 @@ class GandiLiveDNSDriver(BaseGandiLiveDriver, DNSDriver):
 
     def ex_create_multi_value_record(self, name, zone, type, data, extra=None):
         self._validate_record(None, name, type, data, extra)
+        name = self._api_record_name(zone.prefix(name))
 
         action = "{}/domains/{}/records".format(API_BASE, zone.id)
 
@@ -419,9 +429,13 @@ class GandiLiveDNSDriver(BaseGandiLiveDriver, DNSDriver):
         if data["rrset_type"] == "MX":
             priority, value = value.split()
             extra["priority"] = priority
+        record_name = "" if data["rrset_name"] == "@" else data["rrset_name"]
+        record_fqdn = (
+            "{}.{}".format(record_name, zone.domain) if record_name and zone.domain else record_name
+        )
         return Record(
-            id="{}:{}".format(data["rrset_type"], data["rrset_name"]),
-            name=data["rrset_name"],
+            id=self.to_default_id(zone, record_fqdn, data["rrset_type"]),
+            name=record_fqdn,
             type=self._string_to_record_type(data["rrset_type"]),
             data=value,
             zone=zone,
@@ -429,6 +443,10 @@ class GandiLiveDNSDriver(BaseGandiLiveDriver, DNSDriver):
             ttl=ttl,
             extra=extra,
         )
+
+    @staticmethod
+    def _api_record_name(name):
+        return "@" if name in ("", "@") else name
 
     def _to_records(self, data, zone):
         records = []

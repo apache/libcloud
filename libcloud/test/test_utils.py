@@ -31,7 +31,7 @@ from libcloud.utils.py3 import StringIO, b, bchr, urlquote, hexadigits
 from libcloud.utils.misc import get_driver, set_driver, get_secure_random_string
 from libcloud.common.types import LibcloudError
 from libcloud.compute.types import Provider
-from libcloud.utils.iso8601 import parse_date
+from libcloud.utils.iso8601 import ParseError, parse_date
 from libcloud.utils.publickey import (
     get_pubkey_comment,
     get_pubkey_ssh2_fingerprint,
@@ -567,6 +567,12 @@ def test_decorator():
 )
 def test_parse_date_without_time_or_seconds(datestring, expected):
     assert parse_date(datestring) == expected
+
+
+@pytest.mark.parametrize("datestring", ["2020-not-a-date", "2020-01-01T10:XXZ"])
+def test_parse_date_rejects_malformed_or_trailing_components(datestring):
+    with pytest.raises(ParseError):
+        parse_date(datestring)
 
 
 if __name__ == "__main__":

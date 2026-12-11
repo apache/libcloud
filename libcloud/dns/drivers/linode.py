@@ -374,9 +374,21 @@ class LinodeDNSDriverV4(LinodeDNSDriver):
             "updated": self._to_datetime(item["updated"]),
         }
         type = self._string_to_record_type(item["type"])
+        name = item["name"]
+        # Linode documents NS names as subdomains (relative to the zone). Root
+        # them before Record normalizes the name so a relative multi-label
+        # owner ending in the zone name is not mistaken for an FQDN.
+        if (
+            type == RecordType.NS
+            and name
+            and not name.endswith(".")
+            and zone is not None
+            and zone.domain not in (None, ".")
+        ):
+            name = "{}.{}.".format(name, zone.domain)
         record = Record(
             id=item["id"],
-            name=item["name"],
+            name=name,
             type=type,
             data=item["target"],
             zone=zone,

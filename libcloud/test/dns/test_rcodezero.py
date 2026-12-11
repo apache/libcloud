@@ -15,6 +15,7 @@
 import sys
 import json
 import unittest
+from unittest import mock
 
 from libcloud.test import MockHttp, LibcloudTestCase
 from libcloud.dns.base import Zone, Record
@@ -58,6 +59,45 @@ class RcodeZeroDNSTestCase(LibcloudTestCase):
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.ttl, 86400)
 
+    def test_update_record_with_omitted_fields_preserves_existing_values(self):
+        self.driver.list_records = lambda zone: []
+        with mock.patch.object(self.driver.connection, "request") as request:
+            updated = self.driver.update_record(self.test_record, extra={"ttl": 600})
+
+        self.assertEqual(updated.name, self.test_record.name)
+        self.assertEqual(updated.type, self.test_record.type)
+        self.assertEqual(updated.data, self.test_record.data)
+        self.assertEqual(updated.ttl, 600)
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(request.call_args.kwargs["method"], "PATCH")
+        self.assertEqual(payload[0]["name"], "example.at.")
+        self.assertEqual(payload[0]["type"], "A")
+        self.assertEqual(payload[0]["records"], [{"content": "192.0.2.1"}])
+
+    def test_update_record_with_explicit_fqdn_normalizes_name(self):
+        record = Record(
+            id=None,
+            name="www",
+            data="192.0.2.9",
+            type=RecordType.A,
+            zone=self.test_zone,
+            driver=self.driver,
+            extra={},
+        )
+        self.driver.list_records = lambda zone: []
+        with mock.patch.object(self.driver.connection, "request") as request:
+            updated = self.driver.update_record(record, name=record.fqdn, data="192.0.2.10")
+
+        self.assertEqual(updated.name, "www")
+        self.assertEqual(updated.hostname, "www.example.at")
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(request.call_args.kwargs["method"], "PATCH")
+        self.assertEqual(payload[0]["name"], "www.example.at.")
+        self.assertEqual(payload[0]["type"], "A")
+        self.assertEqual(payload[0]["records"], [{"content": "192.0.2.10"}])
+
     def test_create_zone(self):
         extra = {"masters": ["193.0.2.2"]}
         zone = self.driver.create_zone("example.at", type="slave", extra=extra)
@@ -90,6 +130,76 @@ class RcodeZeroDNSTestCase(LibcloudTestCase):
     def test_list_records(self):
         records = self.driver.list_records(self.test_zone)
         self.assertEqual(len(records), 4)
+
+    def test_update_preserves_relative_name_ending_in_zone(self):
+        zone = Zone(id="zone", domain="example.at", type="master", ttl=0, driver=self.driver)
+        record = Record(
+            id="old-id",
+            name="www.example.at.example.at.",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+        )
+        with mock.patch.object(self.driver, "list_records", return_value=[record]):
+            with mock.patch.object(self.driver.connection, "request"):
+                updated = self.driver.update_record(record, data="192.0.2.2")
+        self.assertEqual(updated.name, "www.example.at")
+        self.assertEqual(updated.hostname, "www.example.at.example.at")
+
+    def test_list_records_does_not_normalize_provider_name_twice(self):
+        items = [
+            {
+                "name": "www.example.at.example.at.",
+                "type": "A",
+                "ttl": 300,
+                "records": [{"content": "192.0.2.1", "disabled": False}],
+            }
+        ]
+        records = self.driver._to_records(items, self.test_zone)
+        self.assertEqual(records[0].name, "www.example.at")
+        self.assertEqual(records[0].hostname, "www.example.at.example.at")
+        self.assertEqual(records[0].fqdn, "www.example.at.example.at.")
+
+    def test_delete_one_value_from_apex_a_rrset(self):
+        rrset = {
+            "name": "example.at.",
+            "type": "A",
+            "ttl": 300,
+            "records": [
+                {"content": "192.0.2.1", "disabled": False},
+                {"content": "192.0.2.2", "disabled": False},
+            ],
+        }
+
+        listed_zones = []
+
+        def list_apex_records(zone):
+            listed_zones.append(zone)
+            return self.driver._to_records([rrset], zone)
+
+        self.driver.list_records = list_apex_records
+        payload = self.driver._to_patchrequest(
+            self.test_zone.id,
+            self.test_record,
+            "",
+            RecordType.A,
+            self.test_record.data,
+            {},
+            "delete",
+        )
+
+        self.assertEqual(payload[0]["changetype"], "update")
+        self.assertEqual(payload[0]["records"], [{"content": "192.0.2.2", "disabled": False}])
+        self.assertEqual(len(listed_zones), 1)
+        self.assertEqual(listed_zones[0].domain, self.test_zone.domain)
+
+    def test_create_apex_record_with_none_name_builds_apex_rrset(self):
+        self.driver.list_records = lambda zone: []
+        payload = self.driver._to_patchrequest(
+            self.test_zone.id, None, None, RecordType.A, "192.0.2.10", {}, "add"
+        )
+        self.assertEqual(payload[0]["name"], "example.at.")
 
     def test_list_zones(self):
         zones = self.driver.list_zones()

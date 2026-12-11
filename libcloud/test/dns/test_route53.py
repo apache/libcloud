@@ -16,9 +16,12 @@
 import re
 import sys
 import unittest
+import xml.etree.ElementTree as ET
+from types import SimpleNamespace
+from unittest import mock
 
 from libcloud.test import MockHttp
-from libcloud.dns.base import Record
+from libcloud.dns.base import Zone, Record
 from libcloud.dns.types import RecordType, ZoneDoesNotExistError, RecordDoesNotExistError
 from libcloud.utils.py3 import httplib
 from libcloud.test.secrets import DNS_PARAMS_ROUTE53
@@ -30,6 +33,7 @@ class Route53Tests(unittest.TestCase):
     def setUp(self):
         Route53DNSDriver.connectionCls.conn_class = Route53MockHttp
         Route53MockHttp.type = None
+        Route53MockHttp.history.clear()
         self.driver = Route53DNSDriver(*DNS_PARAMS_ROUTE53)
 
     def test_list_record_types(self):
@@ -39,6 +43,11 @@ class Route53Tests(unittest.TestCase):
 
     def test_list_zones(self):
         zones = self.driver.list_zones()
+
+        sent = Route53MockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/2012-02-29/hostedzone")
+
         self.assertEqual(len(zones), 5)
 
         zone = zones[0]
@@ -49,10 +58,16 @@ class Route53Tests(unittest.TestCase):
     def test_list_records(self):
         zone = self.driver.list_zones()[0]
         records = self.driver.list_records(zone=zone)
+
+        sent = Route53MockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/2012-02-29/hostedzone/47234/rrset")
+
         self.assertEqual(len(records), 10)
 
         record = records[1]
         self.assertEqual(record.name, "www")
+        self.assertEqual(record.fqdn, "www.t.com.")
         self.assertEqual(record.id, "A:www")
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.data, "208.111.35.173")
@@ -83,6 +98,13 @@ class Route53Tests(unittest.TestCase):
 
     def test_get_record(self):
         record = self.driver.get_record(zone_id="47234", record_id="CNAME:wibble")
+
+        sent = Route53MockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/2012-02-29/hostedzone/47234/rrset")
+        self.assertIn("wibble.t.com", sent.query["name"])
+        self.assertIn("CNAME", sent.query["type"])
+
         self.assertEqual(record.name, "wibble")
         self.assertEqual(record.type, RecordType.CNAME)
         self.assertEqual(record.data, "t.com")
@@ -132,6 +154,13 @@ class Route53Tests(unittest.TestCase):
 
     def test_create_zone(self):
         zone = self.driver.create_zone(domain="t.com", type="master", ttl=None, extra=None)
+
+        sent = Route53MockHttp.history.pop()
+        self.assertEqual(sent.method, "POST")
+        self.assertEqual(sent.url, "/2012-02-29/hostedzone")
+        xml = sent.body.decode()
+        self.assertIn("<Name>t.com</Name>", xml)
+
         self.assertEqual(zone.id, "47234")
         self.assertEqual(zone.domain, "t.com")
 
@@ -140,6 +169,16 @@ class Route53Tests(unittest.TestCase):
         record = self.driver.create_record(
             name="www", zone=zone, type=RecordType.A, data="127.0.0.1", extra={"ttl": 0}
         )
+
+        sent = Route53MockHttp.history.pop()
+        self.assertEqual(sent.method, "POST")
+        self.assertEqual(sent.url, "/2012-02-29/hostedzone/47234/rrset")
+        xml = sent.body.decode()
+        self.assertIn("<Action>CREATE</Action>", xml)
+        self.assertIn("<Name>www.t.com</Name>", xml)
+        self.assertIn("<Type>A</Type>", xml)
+        self.assertIn("<Value>127.0.0.1</Value>", xml)
+        self.assertIn("<TTL>0</TTL>", xml)
 
         self.assertEqual(record.id, "A:www")
         self.assertEqual(record.name, "www")
@@ -152,6 +191,16 @@ class Route53Tests(unittest.TestCase):
         record = self.driver.create_record(
             name="", zone=zone, type=RecordType.A, data="127.0.0.1", extra={"ttl": 0}
         )
+
+        sent = Route53MockHttp.history.pop()
+        self.assertEqual(sent.method, "POST")
+        self.assertEqual(sent.url, "/2012-02-29/hostedzone/47234/rrset")
+        xml = sent.body.decode()
+        self.assertIn("<Action>CREATE</Action>", xml)
+        self.assertIn("<Name>t.com</Name>", xml)
+        self.assertIn("<Type>A</Type>", xml)
+        self.assertIn("<Value>127.0.0.1</Value>", xml)
+        self.assertIn("<TTL>0</TTL>", xml)
 
         self.assertEqual(record.id, "A:")
         self.assertEqual(record.name, "")
@@ -249,23 +298,141 @@ class Route53Tests(unittest.TestCase):
         params = {
             "record": record,
             "name": "www",
-            "type": RecordType.A,
+            "type": RecordType.AAAA,
             "data": "::1",
-            "extra": {"ttle": 0},
+            "extra": {"ttl": 0},
         }
         updated_record = self.driver.update_record(**params)
 
+        sent = Route53MockHttp.history.pop()
+        self.assertEqual(sent.method, "POST")
+        self.assertEqual(sent.url, "/2012-02-29/hostedzone/47234/rrset")
+        xml = sent.body.decode()
+        self.assertIn("<Name>www.t.com</Name>", xml)
+        self.assertIn("<Action>DELETE</Action>", xml)
+        self.assertIn(f"<Type>{record.type}</Type>", xml)
+        self.assertIn(f"<Value>{record.data}</Value>", xml)
+        self.assertIn("<Action>CREATE</Action>", xml)
+        self.assertIn("<Type>AAAA</Type>", xml)
+        self.assertIn("<Value>::1</Value>", xml)
+        self.assertIn("<TTL>0</TTL>", xml)
+
         self.assertEqual(record.data, "208.111.35.173")
 
-        self.assertEqual(updated_record.id, "A:www")
+        self.assertEqual(updated_record.id, "AAAA:www")
         self.assertEqual(updated_record.name, "www")
         self.assertEqual(updated_record.zone, record.zone)
-        self.assertEqual(updated_record.type, RecordType.A)
+        self.assertEqual(updated_record.type, RecordType.AAAA)
         self.assertEqual(updated_record.data, "::1")
+
+    def test_update_keeps_zone_suffix_relative_name(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=None, driver=self.driver)
+        record = Record(
+            id="A:www.t.com",
+            name="www.t.com.t.com.",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "_multi_value": False},
+        )
+        self.driver.update_record(record, data="192.0.2.2")
+        sent = Route53MockHttp.history.pop()
+        xml = sent.body.decode()
+        self.assertEqual(xml.count("<Name>www.t.com.t.com</Name>"), 2)
+
+    def test_update_with_explicit_existing_relative_name_keeps_owner(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=0, driver=self.driver)
+        record = Record(
+            id="A:www.t.com",
+            name="www.t.com.t.com.",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "_multi_value": False},
+        )
+        self.driver.update_record(record, name=record.name, data="192.0.2.2")
+        sent = Route53MockHttp.history.pop()
+        xml = sent.body.decode()
+        self.assertEqual(xml.count("<Name>www.t.com.t.com</Name>"), 2)
+
+    def test_update_without_data_preserves_existing_content(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=None, driver=self.driver)
+        record = Record(
+            id="A:www",
+            name="www",
+            type=RecordType.A,
+            data="192.0.2.10",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "_multi_value": False},
+        )
+        self.driver.update_record(record, extra={"ttl": 600})
+        sent = Route53MockHttp.history.pop()
+        xml = sent.body.decode()
+        self.assertEqual(xml.count("<Value>192.0.2.10</Value>"), 2)
+
+    def test_legacy_relative_id_preserves_zone_suffix_on_lookup(self):
+        try:
+            self.driver.get_record("47234", "A:www.t.com")
+        except RecordDoesNotExistError:
+            # The fixture does not contain this owner; the request path is the
+            # contract under test.
+            pass
+        sent = Route53MockHttp.history[-1]
+        self.assertEqual(sent.query["name"], ["www.t.com.t.com"])
+
+    def test_record_id_round_trips_relative_name_ending_in_zone(self):
+        zone = self.driver.get_zone("47234")
+        owner = "www.t.com.t.com."
+        record_id = self.driver.to_default_id(zone, owner, RecordType.A)
+        response_body = ET.fromstring("""<ListResourceRecordSetsResponse
+            xmlns="https://route53.amazonaws.com/doc/2012-02-29/">
+              <ResourceRecordSets>
+                <ResourceRecordSet>
+                  <Name>www.t.com.t.com.</Name>
+                  <Type>A</Type>
+                  <TTL>300</TTL>
+                  <ResourceRecords>
+                    <ResourceRecord>
+                      <Value>192.0.2.1</Value>
+                    </ResourceRecord>
+                  </ResourceRecords>
+                </ResourceRecordSet>
+              </ResourceRecordSets>
+            </ListResourceRecordSetsResponse>""")
+        original_request = self.driver.connection.request
+        requests = []
+
+        def request(action, *args, **kwargs):
+            if "/rrset?" in action:
+                requests.append(action)
+                return SimpleNamespace(object=response_body)
+            return original_request(action, *args, **kwargs)
+
+        self.driver.connection.request = request
+        for lookup_id in (record_id, "A:www.t.com"):
+            with self.subTest(lookup_id=lookup_id):
+                record = self.driver.get_record("47234", lookup_id)
+                self.assertEqual(record.name, "www.t.com")
+                self.assertEqual(record.hostname, "www.t.com.t.com")
+                if lookup_id == record_id:
+                    self.assertEqual(record.id, record_id)
+        self.assertEqual(len(requests), 2)
+        self.assertTrue(all("name=www.t.com.t.com" in action for action in requests))
 
     def test_delete_zone(self):
         zone = self.driver.list_zones()[0]
         status = self.driver.delete_zone(zone=zone)
+
+        sent = Route53MockHttp.history.pop()
+        self.assertEqual(sent.method, "DELETE")
+        self.assertEqual(sent.url, "/2012-02-29/hostedzone/47234")
+
         self.assertTrue(status)
 
     def test_delete_zone_does_not_exist(self):
@@ -280,11 +447,148 @@ class Route53Tests(unittest.TestCase):
         else:
             self.fail("Exception was not thrown")
 
+    def test_delete_record_with_dotted_relative_name(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=0, driver=self.driver)
+        record = Record(
+            id="A:www.t.com",
+            name="www.t.com.t.com",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+            ttl=60,
+            extra={"ttl": 60, "_multi_value": False},
+        )
+        self.driver.delete_record(record)
+        xml = Route53MockHttp.history.pop().body.decode()
+        self.assertIn("<Name>www.t.com.t.com</Name>", xml)
+
     def test_delete_record(self):
         zone = self.driver.list_zones()[0]
         record = self.driver.list_records(zone=zone)[0]
         status = self.driver.delete_record(record=record)
+
+        sent = Route53MockHttp.history.pop()
+        self.assertEqual(sent.method, "POST")
+        self.assertEqual(sent.url, "/2012-02-29/hostedzone/47234/rrset")
+        xml = sent.body.decode()
+        self.assertIn("<Action>DELETE</Action>", xml)
+        self.assertIn("<Name>wibble.t.com</Name>", xml)
+        self.assertIn("<Type>CNAME</Type>", xml)
+
         self.assertTrue(status)
+
+    def test_update_multi_value_mx_preserves_priorities(self):
+        zone = self.driver.list_zones()[0]
+        records = [
+            record for record in self.driver.list_records(zone=zone) if record.type == RecordType.MX
+        ]
+        record = records[0]
+        Route53MockHttp.history.clear()
+
+        self.driver.update_record(record=record, data="new.mx.example.com.")
+
+        sent = Route53MockHttp.history.pop()
+        values = re.findall(r"<Value>(.*?)</Value>", sent.body.decode())
+        self.assertIn("1 new.mx.example.com.", values)
+        self.assertIn("5 ALT1.ASPMX.L.GOOGLE.COM.", values)
+        self.assertIn("5 ALT2.ASPMX.L.GOOGLE.COM.", values)
+        delete_change = re.search(
+            r"<Change>.*?<Action>DELETE</Action>.*?</Change>", sent.body.decode(), re.S
+        )
+        self.assertIsNotNone(delete_change)
+        delete_values = re.findall(r"<Value>(.*?)</Value>", delete_change.group(0))
+        self.assertEqual(
+            delete_values,
+            [
+                "1 ASPMX.L.GOOGLE.COM.",
+                "5 ALT1.ASPMX.L.GOOGLE.COM.",
+                "5 ALT2.ASPMX.L.GOOGLE.COM.",
+                "10 ASPMX2.GOOGLEMAIL.COM.",
+                "10 ASPMX3.GOOGLEMAIL.COM.",
+            ],
+        )
+
+    def test_ttl_only_update_preserves_mx_priority(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=None, driver=self.driver)
+        record = Record(
+            id="MX:mail",
+            name="mail",
+            type=RecordType.MX,
+            data="mx.example.com.",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "priority": 10, "_multi_value": False},
+        )
+        self.driver.update_record(record, extra={"ttl": 600})
+        values = re.findall(r"<Value>(.*?)</Value>", Route53MockHttp.history[-1].body.decode())
+        self.assertEqual(values, ["10 mx.example.com.", "10 mx.example.com."])
+
+    def test_update_type_change_drops_stale_mx_metadata(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=300, driver=self.driver)
+        record = Record(
+            id="MX:mail",
+            name="mail",
+            type=RecordType.MX,
+            data="mx.example.com.",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "priority": 10, "_multi_value": False},
+        )
+        with mock.patch.object(self.driver, "_with_record_set_metadata", return_value=record):
+            self.driver.update_record(record, type=RecordType.A, data="192.0.2.1")
+        values = re.findall(r"<Value>(.*?)</Value>", Route53MockHttp.history[-1].body.decode())
+        self.assertEqual(values, ["10 mx.example.com.", "192.0.2.1"])
+
+    def test_srv_wire_value_restores_all_fields(self):
+        self.assertEqual(
+            self.driver._to_record_value(
+                "service.example.com.", {"priority": 5, "weight": 10, "port": 443}
+            ),
+            "5 10 443 service.example.com.",
+        )
+
+    def test_srv_update_changeset_preserves_priority_weight_and_port(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=300, driver=self.driver)
+        record = Record(
+            id="SRV:service",
+            name="service",
+            type=RecordType.SRV,
+            data="old.example.com.",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={
+                "ttl": 300,
+                "priority": 5,
+                "weight": 10,
+                "port": 443,
+                "_multi_value": False,
+            },
+        )
+        with mock.patch.object(self.driver, "_with_record_set_metadata", return_value=record):
+            self.driver.update_record(record, data="new.example.com.")
+
+        values = re.findall(r"<Value>(.*?)</Value>", Route53MockHttp.history[-1].body.decode())
+        self.assertEqual(values, ["5 10 443 old.example.com.", "5 10 443 new.example.com."])
+
+    def test_delete_multi_value_dotted_relative_name_uses_record_hostname(self):
+        zone = Zone(id="47234", domain="t.com", type="master", ttl=300, driver=self.driver)
+        record = Record(
+            id="A:www.t.com",
+            name="www.t.com.t.com.",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300, "_multi_value": True, "_other_records": []},
+        )
+        self.driver._delete_multi_value_record(record)
+        xml = Route53MockHttp.history[-1].body.decode()
+        self.assertIn("<Name>www.t.com.t.com</Name>", xml)
 
     def test_delete_multi_value_record(self):
         zone = self.driver.list_zones()[0]
@@ -480,6 +784,7 @@ class Route53Tests(unittest.TestCase):
 
 class Route53MockHttp(MockHttp):
     fixtures = DNSFileFixtures("route53")
+    keep_history = True
 
     def _2012_02_29_hostedzone_47234(self, method, url, body, headers):
         body = self.fixtures.load("get_zone.xml")

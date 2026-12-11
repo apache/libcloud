@@ -133,14 +133,15 @@ class Route53DNSDriver(DNSDriver):
 
     def get_record(self, zone_id, record_id):
         zone = self.get_zone(zone_id=zone_id)
-        record_type, name = record_id.split(":", 1)
-
-        if name:
-            full_name = ".".join((name, zone.domain))
-        else:
-            full_name = zone.domain
+        rparts = self.from_default_id(zone, record_id, preserve_zone_suffix=True)
         self.connection.set_context({"zone_id": zone_id})
-        params = urlencode({"name": full_name, "type": record_type, "maxitems": "1"})
+        params = urlencode(
+            {
+                "name": zone._hostname_from_prefix(rparts.name),
+                "type": rparts.type,
+                "maxitems": "1",
+            }
+        )
         uri = API_ROOT + "hostedzone/" + zone_id + "/rrset?" + params
         data = self.connection.request(uri).object
 
@@ -149,9 +150,9 @@ class Route53DNSDriver(DNSDriver):
         # A cute aspect of the /rrset filters is that they are more pagination
         # hints than filters!!
         # So will return a result even if its not what you asked for.
-        record_type_num = self._string_to_record_type(record_type)
+        record_type_num = self._string_to_record_type(rparts.type)
 
-        if record.name != name or record.type != record_type_num:
+        if record.name != rparts.name or record.type != record_type_num:
             raise RecordDoesNotExistError(value="", driver=self, record_id=record_id)
 
         return record
@@ -188,12 +189,12 @@ class Route53DNSDriver(DNSDriver):
         if type in (RecordType.TXT, RecordType.SPF):
             data = self._quote_data(data)
         extra = extra or {}
+        name = zone.fqdn(name)
         batch = [("CREATE", name, type, data, extra)]
         self._post_changeset(zone, batch)
-        id = ":".join((self.RECORD_TYPE_MAP[type], name))
 
         return Record(
-            id=id,
+            id=self.to_default_id(zone, name, type),
             name=name,
             type=type,
             data=data,
@@ -233,12 +234,23 @@ class Route53DNSDriver(DNSDriver):
 
     def update_record(self, record, name=None, type=None, data=None, extra=None):
         record = self._with_record_set_metadata(record)
-        name = name or record.name
-        type = type or record.type
-        extra = extra or record.extra
-
-        if not extra:
-            extra = record.extra
+        # Record.name is already zone-relative. If callers pass it back
+        # explicitly, do not interpret a dotted relative name as an FQDN.
+        if name is None or name == record.name:
+            name = record.fqdn
+        else:
+            name = record.zone.fqdn(name)
+        type = record.type if type is None else type
+        data = record.data if data is None else data
+        effective_extra = dict(record.extra)
+        effective_extra.update(extra or {})
+        # Drop fields which only apply to the previous RR type.
+        if type not in (RecordType.MX, RecordType.SRV):
+            effective_extra.pop("priority", None)
+        if type != RecordType.SRV:
+            effective_extra.pop("weight", None)
+            effective_extra.pop("port", None)
+        extra = effective_extra
 
         # Multiple value records need to be handled specially - we need to
         # pass values for other records as well
@@ -254,10 +266,8 @@ class Route53DNSDriver(DNSDriver):
                 record=record, name=name, type=type, data=data, extra=extra
             )
 
-        id = ":".join((self.RECORD_TYPE_MAP[type], name))
-
         return Record(
-            id=id,
+            id=self.to_default_id(record.zone, name, type),
             name=name,
             type=type,
             data=data,
@@ -278,7 +288,7 @@ class Route53DNSDriver(DNSDriver):
             if r.extra.get("_multi_value", False) and r.extra.get("_other_records", []):
                 self._delete_multi_value_record(record=r)
             else:
-                batch = [("DELETE", r.name, r.type, r.data, r.extra)]
+                batch = [("DELETE", r.fqdn, r.type, r.data, r.extra)]
                 self._post_changeset(record.zone, batch)
         except InvalidChangeBatch:
             raise RecordDoesNotExistError(value="", driver=self, record_id=r.id)
@@ -298,12 +308,7 @@ class Route53DNSDriver(DNSDriver):
 
         rrs = ET.SubElement(change, "ResourceRecordSet")
 
-        if record.name:
-            record_name = record.name + "." + record.zone.domain
-        else:
-            record_name = record.zone.domain
-
-        ET.SubElement(rrs, "Name").text = record_name
+        ET.SubElement(rrs, "Name").text = record.hostname
         ET.SubElement(rrs, "Type").text = self.RECORD_TYPE_MAP[record.type]
         ET.SubElement(rrs, "TTL").text = str(record.extra.get("ttl", "0"))
 
@@ -329,6 +334,11 @@ class Route53DNSDriver(DNSDriver):
         # "priority" is parsed out of the value by _to_record, so it needs to
         # be put back to reconstruct the value Route53 stores.
 
+        if extra and "weight" in extra and "port" in extra:
+            return "{} {} {} {}".format(
+                extra.get("priority", 0), extra["weight"], extra["port"], data
+            )
+
         if extra and "priority" in extra:
             return "{} {}".format(extra["priority"], data)
 
@@ -352,7 +362,7 @@ class Route53DNSDriver(DNSDriver):
         ET.SubElement(change, "Action").text = "CREATE"
 
         rrs = ET.SubElement(change, "ResourceRecordSet")
-        ET.SubElement(rrs, "Name").text = name + "." + zone.domain
+        ET.SubElement(rrs, "Name").text = zone.hostname(name)
         ET.SubElement(rrs, "Type").text = self.RECORD_TYPE_MAP[type]
         ET.SubElement(rrs, "TTL").text = str(extra.get("ttl", "0"))
 
@@ -370,13 +380,11 @@ class Route53DNSDriver(DNSDriver):
         self.connection.set_context({"zone_id": zone.id})
         self.connection.request(uri, method="POST", data=data)
 
-        id = ":".join((self.RECORD_TYPE_MAP[type], name))
-
         records = []
 
         for value in values:
             record = Record(
-                id=id,
+                id=self.to_default_id(zone, name, type),
                 name=name,
                 type=type,
                 data=value,
@@ -401,14 +409,14 @@ class Route53DNSDriver(DNSDriver):
         for r in zone.list_records():
             if r.type in (RecordType.NS, RecordType.SOA):
                 continue
-            deletions.append(("DELETE", r.name, r.type, r.data, r.extra))
+            deletions.append(("DELETE", r.hostname, r.type, r.data, r.extra))
 
         if deletions:
             self._post_changeset(zone, deletions)
 
     def _update_single_value_record(self, record, name=None, type=None, data=None, extra=None):
         batch = [
-            ("DELETE", record.name, record.type, record.data, record.extra),
+            ("DELETE", record.hostname, record.type, record.data, record.extra),
             ("CREATE", name, type, data, extra),
         ]
 
@@ -428,23 +436,20 @@ class Route53DNSDriver(DNSDriver):
 
         rrs = ET.SubElement(change, "ResourceRecordSet")
 
-        if record.name:
-            record_name = record.name + "." + record.zone.domain
-        else:
-            record_name = record.zone.domain
-
-        ET.SubElement(rrs, "Name").text = record_name
+        ET.SubElement(rrs, "Name").text = record.hostname
         ET.SubElement(rrs, "Type").text = self.RECORD_TYPE_MAP[record.type]
         ET.SubElement(rrs, "TTL").text = str(record.extra.get("ttl", "0"))
 
         rrecs = ET.SubElement(rrs, "ResourceRecords")
 
         rrec = ET.SubElement(rrecs, "ResourceRecord")
-        ET.SubElement(rrec, "Value").text = record.data
+        ET.SubElement(rrec, "Value").text = self._to_record_value(record.data, record.extra)
 
         for other_record in other_records:
             rrec = ET.SubElement(rrecs, "ResourceRecord")
-            ET.SubElement(rrec, "Value").text = other_record["data"]
+            ET.SubElement(rrec, "Value").text = self._to_record_value(
+                other_record["data"], other_record.get("extra", {})
+            )
 
         # Re-create new (updated) records. Since we are updating a multi value
         # record, only a single record is updated and others are left as is.
@@ -453,23 +458,20 @@ class Route53DNSDriver(DNSDriver):
 
         rrs = ET.SubElement(change, "ResourceRecordSet")
 
-        if name:
-            record_name = name + "." + record.zone.domain
-        else:
-            record_name = record.zone.domain
-
-        ET.SubElement(rrs, "Name").text = record_name
+        ET.SubElement(rrs, "Name").text = name
         ET.SubElement(rrs, "Type").text = self.RECORD_TYPE_MAP[type]
         ET.SubElement(rrs, "TTL").text = str(extra.get("ttl", "0"))
 
         rrecs = ET.SubElement(rrs, "ResourceRecords")
 
         rrec = ET.SubElement(rrecs, "ResourceRecord")
-        ET.SubElement(rrec, "Value").text = data
+        ET.SubElement(rrec, "Value").text = self._to_record_value(data, extra)
 
         for other_record in other_records:
             rrec = ET.SubElement(rrecs, "ResourceRecord")
-            ET.SubElement(rrec, "Value").text = other_record["data"]
+            ET.SubElement(rrec, "Value").text = self._to_record_value(
+                other_record["data"], other_record.get("extra", {})
+            )
         uri = API_ROOT + "hostedzone/" + record.zone.id + "/rrset"
         data = ET.tostring(changeset)
         self.connection.set_context({"zone_id": record.zone.id})
@@ -489,21 +491,14 @@ class Route53DNSDriver(DNSDriver):
 
             rrs = ET.SubElement(change, "ResourceRecordSet")
 
-            if name:
-                record_name = name + "." + zone.domain
-            else:
-                record_name = zone.domain
-
-            ET.SubElement(rrs, "Name").text = record_name
+            ET.SubElement(rrs, "Name").text = zone.hostname(name)
             ET.SubElement(rrs, "Type").text = self.RECORD_TYPE_MAP[type_]
             ET.SubElement(rrs, "TTL").text = str(extra.get("ttl", "0"))
 
             rrecs = ET.SubElement(rrs, "ResourceRecords")
             rrec = ET.SubElement(rrecs, "ResourceRecord")
 
-            if "priority" in extra:
-                data = "{} {}".format(extra["priority"], data)
-            ET.SubElement(rrec, "Value").text = data
+            ET.SubElement(rrec, "Value").text = self._to_record_value(data, extra)
 
         uri = API_ROOT + "hostedzone/" + zone.id + "/rrset"
         data = ET.tostring(changeset)
@@ -590,7 +585,6 @@ class Route53DNSDriver(DNSDriver):
 
     def _to_record(self, elem, zone, index=0):
         name = findtext(element=elem, xpath="Name", namespace=NAMESPACE)
-        name = name[: -len(zone.domain) - 1]
 
         type = self._string_to_record_type(
             findtext(element=elem, xpath="Type", namespace=NAMESPACE)
@@ -618,9 +612,8 @@ class Route53DNSDriver(DNSDriver):
             extra["weight"] = int(weight)
             extra["port"] = int(port)
 
-        id = ":".join((self.RECORD_TYPE_MAP[type], name))
         record = Record(
-            id=id,
+            id=self.to_default_id(zone, name, type),
             name=name,
             type=type,
             data=data,

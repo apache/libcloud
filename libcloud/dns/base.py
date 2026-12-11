@@ -14,11 +14,13 @@
 # limitations under the License.
 
 
+import re
 import datetime
 from typing import Any, Dict, List, Type, Union, Iterator, Optional
+from collections import namedtuple
 
 from libcloud import __version__
-from libcloud.dns.types import RecordType
+from libcloud.dns.types import RecordType, ZoneNotRelatedError, RecordDoesNotExistError
 from libcloud.common.base import BaseDriver, Connection, ConnectionUserAndKey
 
 __all__ = ["Zone", "Record", "DNSDriver"]
@@ -58,7 +60,7 @@ class Zone:
         :type extra: ``dict``
         """
         self.id = str(id) if id else None
-        self.domain = domain
+        self.domain = self.unrooted(domain)
         self.type = type
         self.ttl = ttl or None
         self.driver = driver
@@ -101,6 +103,129 @@ class Zone:
             self.ttl,
             self.driver.name,
         )
+
+    @staticmethod
+    def unrooted(domain):
+        """Return the provided domain as an unrooted domain"""
+        if domain == ".":
+            return "."
+        return domain.rstrip(".") if domain is not None else None
+
+    @staticmethod
+    def rooted(domain):
+        """Return the provided domain as a rooted domain."""
+        if domain is None:
+            return None
+        return domain if domain.endswith(".") else f"{domain}."
+
+    def prefix(self, subname):
+        """
+        Accept subordinate (or identity) names in multiple convenience formats.
+
+        In the following examples, "www" is returned for the first three rows,
+        and "www.name" for the relative multi-label name:
+
+        |     Format      |       subname      |  self.domain  |
+        |-----------------|--------------------|---------------|
+        |  Bare host name | "www"              | "example.com" |
+        | Relative name   | "www.name"         | "example.com" |
+        | FQDN (unrooted) | "www.example.com"  | "example.com" |
+        |   FQDN (rooted) | "www.example.com." | "example.com" |
+
+        Relative names may contain multiple labels. An unrooted name which
+        does not match the zone is treated as relative; a rooted name outside
+        the zone raises :class:`ZoneNotRelatedError`.
+
+        :param subname: Hostname or FQDN.
+        :type subname: ``str``
+
+        :return: Bare record name, without domain part.
+        :rtype: ``str``
+        """
+
+        if subname is None:
+            return ""
+        if self.domain is None:
+            return subname.rstrip(".")
+
+        if self.domain == ".":
+            return subname.rstrip(".")
+        domain = self.domain.rstrip(".")
+        rooted_subname = subname.endswith(".")
+        name = subname.rstrip(".")
+
+        if name.casefold() == domain.casefold():
+            return ""
+
+        if name.casefold().endswith(f".{domain}".casefold()):
+            return name[: -(len(domain) + 1)]
+
+        if rooted_subname:
+            raise ZoneNotRelatedError(
+                value=self.rooted(self.domain), driver=self.driver, zone_id=self.id
+            )
+
+        # An unrooted name which does not match the zone is ambiguous: it may
+        # be a relative name with multiple labels, so preserve it as-is.
+        return name
+
+    def hostname(self, subname):
+        """
+        Accept subordinate (or identity) names in multiple convenience formats.
+
+        In the following examples, "www.example.com" is returned:
+
+        |     Format      |       subname      |  self.domain  |
+        |-----------------|--------------------|---------------|
+        |  Bare host name | "www"              | "example.com" |
+        | FQDN (unrooted) | "www.example.com"  | "example.com" |
+        |   FQDN (rooted) | "www.example.com." | "example.com" |
+
+        :param subname: Hostname or FQDN.
+        :type subname: ``str``
+
+        :return: Complete hostname, including domain part.
+        :rtype: ``str``
+        """
+
+        prefix = self.prefix(subname)
+        if self.domain is None:
+            return prefix
+        if self.domain == ".":
+            return prefix or "."
+        return f"{prefix}.{self.domain}" if prefix else self.domain
+
+    def _hostname_from_prefix(self, prefix):
+        """Compose a hostname from an already-relative record name."""
+        if self.domain is None:
+            return prefix
+        if self.domain == ".":
+            return prefix or "."
+        return f"{prefix}.{self.domain}" if prefix else self.domain
+
+    def fqdn(self, subname):
+        """
+        Accept subordinate (or identity) names in multiple convenience formats.
+
+        In the following examples, "www.example.com." is returned:
+
+        |     Format      |       subname      |  self.domain  |
+        |-----------------|--------------------|---------------|
+        |  Bare host name | "www"              | "example.com" |
+        | FQDN (unrooted) | "www.example.com"  | "example.com" |
+        |   FQDN (rooted) | "www.example.com." | "example.com" |
+
+        :param subname: Hostname or FQDN.
+        :type subname: ``str``
+
+        :return: Complete hostname, including domain part.
+        :rtype: ``str``
+        """
+
+        hostname = self.hostname(subname)
+        if hostname == ".":
+            return hostname
+        return f"{hostname}." if hostname else hostname
 
 
 class Record:
@@ -145,7 +270,17 @@ class Record:
         :type extra: ``dict``
         """
         self.id = str(id) if id else None
-        self.name = name
+
+        # Support callers that have:
+        #   1. used None, rather than the empty string to indicate apex/naked
+        #      records, while consistently setting the empty string.
+        #   2. used the full hostname (i.e. including domain), rather than the
+        #      bare prefix (i.e. excluding domain)
+        #   3. used the fully qualified domain name (i.e. including domain and
+        #      trailing dot), rather than the bare prefix.
+        #
+        self.name = "" if name is None else zone.prefix(name)
+
         self.type = type
         self.data = data
         self.zone = zone
@@ -186,6 +321,24 @@ class Record:
 
         return record_id
 
+    @property
+    def hostname(self):
+        """Return the complete hostname, including domain, for this record."""
+        if self.zone.domain is None:
+            return self.name
+        return self.zone._hostname_from_prefix(self.name)
+
+    @property
+    def fqdn(self):
+        """
+        Return the traditional fully qualified domain name, including full-stop
+        trailing dot, for this record.
+        """
+        hostname = self.hostname
+        if hostname == ".":
+            return hostname
+        return f"{hostname}." if hostname else hostname
+
     def __repr__(self):
         # type: () -> str
         zone = self.zone.domain if self.zone.domain else self.zone.id
@@ -212,6 +365,11 @@ class DNSDriver(BaseDriver):
 
     # Map libcloud record type enum to provider record type name
     RECORD_TYPE_MAP = {}  # type: Dict[RecordType, str]
+
+    # "A"     -> type: "A", prefix: None
+    # "A:www" -> type: "A", prefix: "www"
+    DEFAULT_ID_RE = re.compile(r"(?P<type>[A-Z0-9]+)(?::(?P<name>[^:]*))?")
+    DefaultID = namedtuple("DefaultID", "type,name")
 
     def __init__(
         self,
@@ -476,9 +634,17 @@ class DNSDriver(BaseDriver):
 
         lines = []
 
-        # For consistent output, records are sorted based on the id
+        # For consistent output, records are sorted based on the id. Numeric
+        # and non-numeric IDs need separate keys to avoid comparing ints with
+        # strings on Python 3.
         records = zone.list_records()
-        records = sorted(records, key=Record._get_numeric_id)
+        records = sorted(
+            records,
+            key=lambda record: (
+                not isinstance(record._get_numeric_id(), int),
+                record._get_numeric_id(),
+            ),
+        )
 
         date = (
             datetime.datetime.now(datetime.timezone.utc)
@@ -488,8 +654,9 @@ class DNSDriver(BaseDriver):
         values = {"version": __version__, "date": date}
 
         lines.append("; Generated by Libcloud v%(version)s on %(date)s UTC" % values)
-        lines.append("$ORIGIN {domain}.".format(domain=zone.domain))
-        lines.append("$TTL {domain_ttl}\n".format(domain_ttl=zone.ttl))
+        lines.append("$ORIGIN {domain}".format(domain=zone.rooted(zone.domain)))
+        if zone.ttl is not None:
+            lines.append("$TTL {domain_ttl}\n".format(domain_ttl=zone.ttl))
 
         for record in records:
             line = self._get_bind_record_line(record=record)
@@ -528,18 +695,14 @@ class DNSDriver(BaseDriver):
         """
         parts = []  # type: List[Any]
 
-        if record.name:
-            name = "{name}.{domain}".format(
-                name=record.name,
-                domain=record.zone.domain,
-            )
-        else:
-            name = record.zone.domain
+        name = record.fqdn
 
-        name += "."
-
-        ttl = record.extra["ttl"] if "ttl" in record.extra else record.zone.ttl
-        ttl = str(ttl)
+        ttl = record.ttl
+        if ttl is None:
+            ttl = record.extra.get("ttl", record.zone.ttl)
+        if ttl is None:
+            raise ValueError("A record or zone TTL is required for BIND export")
+        ttl_str = str(ttl)
         data = record.data
 
         if record.type in [
@@ -562,9 +725,9 @@ class DNSDriver(BaseDriver):
 
         if record.type in [RecordType.MX, RecordType.SRV]:
             priority = str(record.extra["priority"])
-            parts = [name, ttl, "IN", str(record.type), priority, data]
+            parts = [name, ttl_str, "IN", str(record.type), priority, data]
         else:
-            parts = [name, ttl, "IN", str(record.type), data]
+            parts = [name, ttl_str, "IN", str(record.type), data]
 
         line = "\t".join(parts)
         return line
@@ -580,3 +743,48 @@ class DNSDriver(BaseDriver):
         string = string.upper()
         record_type = getattr(RecordType, string)
         return record_type
+
+    @staticmethod
+    def to_default_id(zone, name, type):
+        prefix = zone.prefix(name)
+        # Preserve a relative name ending in the zone domain. Its fully-qualified
+        # input is otherwise indistinguishable from a shorter name after
+        # normalization, and the resulting ID would not round-trip.
+        if prefix and zone.domain:
+            zone_domain = zone.domain.rstrip(".")
+            prefix_matches_domain = (
+                prefix.casefold() == zone_domain.casefold()
+                or prefix.casefold().endswith(f".{zone_domain}".casefold())
+            )
+            normalized_name = name.rstrip(".")
+            if (
+                prefix_matches_domain
+                and normalized_name.casefold() == f"{prefix}.{zone_domain}".casefold()
+            ):
+                prefix = f"{prefix}.{zone_domain}."
+        return "{}:{}".format(type, prefix)
+
+    @classmethod
+    def from_default_id(cls, zone, record_id, preserve_zone_suffix=False):
+        match = cls.DEFAULT_ID_RE.fullmatch(record_id)
+        if match is None:
+            raise RecordDoesNotExistError(
+                value="malformed record ID", driver=cls, record_id=record_id
+            )
+
+        name = match.group("name")
+        if (
+            preserve_zone_suffix
+            and name
+            and zone.domain
+            and not name.endswith(".")
+            and (
+                name.casefold() == zone.domain.rstrip(".").casefold()
+                or name.casefold().endswith(f".{zone.domain.rstrip('.')}".casefold())
+            )
+        ):
+            # Some drivers historically generated IDs from a provider-relative
+            # name which itself ended in the zone domain. Preserve that legacy
+            # identity instead of interpreting it as an FQDN and stripping it.
+            return cls.DefaultID(match.group("type"), name)
+        return cls.DefaultID(match.group("type"), "" if name is None else zone.prefix(name))

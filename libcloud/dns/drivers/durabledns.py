@@ -294,7 +294,7 @@ class DurableDNSDriver(DNSDriver):
         params = {
             "apiuser": self.key,
             "apikey": self.secret,
-            "zonename": domain,
+            "zonename": Zone.rooted(domain),
             "ttl": ttl or DEFAULT_TTL,
         }
         params.update(extra)
@@ -313,7 +313,7 @@ class DurableDNSDriver(DNSDriver):
         req_data = skel % (
             self.key,
             self.secret,
-            domain,
+            Zone.rooted(domain),
             extra.get("ns"),
             extra.get("mbox"),
             extra.get("refresh"),
@@ -367,6 +367,7 @@ class DurableDNSDriver(DNSDriver):
 
         :rtype: :class:`Record`
         """
+        name = zone.prefix(name)
         if extra is None:
             extra = RECORD_EXTRA_PARAMS_DEFAULT_VALUES
         else:
@@ -477,7 +478,7 @@ class DurableDNSDriver(DNSDriver):
         params = {
             "apiuser": self.key,
             "apikey": self.secret,
-            "zonename": domain,
+            "zonename": Zone.rooted(domain),
             "ttl": ttl,
         }
         params.update(extra)
@@ -496,7 +497,7 @@ class DurableDNSDriver(DNSDriver):
         req_data = skel % (
             self.key,
             self.secret,
-            domain,
+            Zone.rooted(domain),
             extra["ns"],
             extra["mbox"],
             extra["refresh"],
@@ -521,7 +522,7 @@ class DurableDNSDriver(DNSDriver):
         zone = self.get_zone(zone.id)
         return zone
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -546,9 +547,13 @@ class DurableDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
         zone = record.zone
+        name = record.name if name is None or name == record.name else zone.prefix(name)
+        type = record.type if type is None else type
+        data = record.data if data is None else data
         if extra is None:
-            extra = record.extra
+            extra = dict(record.extra)
         else:
+            extra = dict(extra)
             extra_fields = ["aux", "ttl"]
             missing = set(extra_fields).difference(set(extra.keys()))
             for field in missing:
@@ -715,7 +720,11 @@ class DurableDNSDriver(DNSDriver):
             id=item.get("id"),
             type=item.get("type"),
             zone=zone,
-            name=item.get("name"),
+            name=(
+                zone._hostname_from_prefix(item.get("name"))
+                if item.get("name") not in (None, "", "@")
+                else ""
+            ),
             data=item.get("data"),
             driver=self,
             ttl=item.get("ttl", None),
