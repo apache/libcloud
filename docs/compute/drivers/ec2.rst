@@ -35,30 +35,46 @@ region.
 Driver capabilities
 -------------------
 
-The EC2 driver works within the region selected when the driver is created.
-The table distinguishes shared compute methods from EC2-specific options.
+The EC2 driver operates in the region selected when the driver is created.
+The provider matrix lists standard methods supported by each driver; the table
+below adds EC2-specific details. Method names refer to ``BaseEC2NodeDriver``.
+Support statuses describe the Libcloud interface: ``Full`` means the listed
+capability is available through the stated interface, ``Partial`` indicates a
+limitation, and ``Extension`` means a provider-specific interface is required.
 
-.. list-table::
+.. list-table:: EC2 driver capabilities
    :header-rows: 1
-   :widths: 30 70
+   :widths: 20 18 22 40
 
-   * - Operation
-     - EC2 behavior
-   * - Instance types (``list_sizes``)
+   * - Capability
+     - Support Status
+     - Interface
+     - Details
+   * - Instance types
+     - Partial
+     - ``list_sizes``
      - Reads the bundled instance type catalog for the driver's region rather
        than querying EC2. The returned price is the Linux rate from Libcloud's
        pricing data when available.
-   * - AMIs (``list_images``)
+   * - AMIs
+     - Full
+     - ``list_images``
      - Queries EC2 in the driver's region. Use ``ex_owner``, ``ex_image_ids``,
        or ``ex_filters`` to narrow the results.
-   * - Locations (``list_locations``)
+   * - Availability zones
+     - Full
+     - ``list_locations``
      - Lists the available zones that EC2 reports for the driver's region; it
        does not list AWS regions.
-   * - Spot Instances (``create_node``)
+   * - Spot Instances
+     - Extension
+     - ``create_node`` options
      - Pass the EC2-specific option ``ex_spot=True`` to request a Spot Instance.
        Optionally set ``ex_spot_max_price``.
-   * - Starting and stopping (``start_node``, ``stop_node``)
-     - Uses the shared compute API. The older ``ex_start_node`` and
+   * - Starting and stopping
+     - Full
+     - Standard methods
+     - Uses ``start_node`` and ``stop_node``. The older ``ex_start_node`` and
        ``ex_stop_node`` names are aliases kept for compatibility.
 
 Using temporary security credentials
