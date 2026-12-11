@@ -8,6 +8,13 @@ Changes in Apache Libcloud 4.0.0
 Common
 ~~~~~~
 
+- Raise a clear ``ValueError`` when OpenStack Identity returns no projects for
+  a user, instead of failing with an ``IndexError`` while selecting the first
+  project.
+
+  (#2267)
+  [Miguel Caballer - @micafer]
+
 - Remove obsolete Dimension Data (Compute, Backup, and Load Balancer) and
   Internet Solutions (Compute) drivers, along with their associated documentation
   and tests.
@@ -36,6 +43,13 @@ Common
   (#2152)
   [Miguel Caballer - @micafer]
 
+- [Utils] Fix ``str2dicts`` turning a line without a value, such as ``vnc``,
+  into a bogus ``{"vn": "vnc"}`` entry. The check for a missing space compared
+  the ``str.find`` result against 0 instead of -1. Such lines are now skipped
+  as intended. This affects responses parsed by the CloudSigma 1.0 driver.
+  (#2246)
+  [@aad1tyaaaaa]
+
 - [Utils] Fix ``is_valid_ip_address`` raising ``ValueError`` instead of
   returning ``False`` for an address containing an embedded null byte
   (e.g. ``"1.2.3.4\x00"``). ``socket.inet_pton`` raises ``ValueError`` rather
@@ -43,12 +57,25 @@ Common
   (#2185)
   [Ashish - @Ashishjob]
 
+- [Utils] Fix ``parse_date`` returning a timestamp one microsecond short for
+  some fractional seconds (e.g. ``.000249`` was parsed as 248 microseconds),
+  because the fraction went through a float.
+  (#2243)
+  [@aad1tyaaaaa]
+
 - [Utils] Fix ``get_pubkey_openssh_fingerprint`` returning a wrong fingerprint
   for Ed25519 keys and raising ``binascii.Error`` for ECDSA keys. The function
   assumed a 7 character ``ssh-rsa`` key type prefix. This also affects the
   ``fingerprint`` attribute of key pairs returned by the Vultr driver.
   (#2229)
   [0z5a - @0z5a]
+
+- [Utils] Fix ``parse_date`` raising ``TypeError`` for valid ISO 8601 strings
+  without a time or without seconds, such as ``2020-01-01`` or
+  ``2020-01-01T10:20Z``. Missing time fields now default to zero (and a
+  missing month or day to 1), as in upstream pyiso8601.
+  (#2245)
+  [@aad1tyaaaaa]
 
 Compute
 ~~~~~~~
@@ -130,6 +157,11 @@ Compute
 
 Storage
 ~~~~~~~
+
+- [Local Storage] Skip objects outside the requested prefix before reading their
+  filesystem metadata.
+  (#2241)
+  [Ishu Patel - @ishu7w]
 
 - [Local Storage] Delete the partially written file when ``download_object_range``
   fails and ``delete_on_failure`` is set.

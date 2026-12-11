@@ -781,6 +781,20 @@ class OpenStackIdentity_3_0_Connection_OIDC_access_token_project_idTests(unittes
         expected_msg = "Project project_id100 not found"
         self.assertRaisesRegex(ValueError, expected_msg, auth.authenticate)
 
+    def test_get_project_id_raises_when_user_has_no_projects(self):
+        connection = OpenStackIdentity_3_0_Connection_OIDC_access_token(
+            auth_url="http://none",
+            user_id="idp",
+            key="token",
+            tenant_name="oidc",
+        )
+        connection.request = Mock(
+            return_value=Mock(status=httplib.OK, body='{"projects": []}', headers={})
+        )
+
+        with self.assertRaisesRegex(ValueError, "No projects found for the user"):
+            connection._get_project_id(token="mock-token")
+
 
 class OpenStackIdentity_2_0_Connection_VOMSTests(unittest.TestCase):
     def setUp(self):

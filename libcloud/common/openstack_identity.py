@@ -1846,7 +1846,10 @@ class OpenStackIdentity_3_0_Connection_OIDC_access_token(OpenStackIdentity_3_0_C
                             return project["id"]
                     raise ValueError("Project %s not found" % (self.domain_name))
                 else:
-                    return body["projects"][0]["id"]
+                    if body["projects"]:
+                        return body["projects"][0]["id"]
+                    else:
+                        raise ValueError("No projects found for the user")
             except ValueError as e:
                 raise e
             except Exception as e:
