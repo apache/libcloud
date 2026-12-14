@@ -247,6 +247,38 @@ class GoDaddyTests(unittest.TestCase):
             ],
         )
 
+    def test_mx_update_preserves_sibling_with_same_data_and_other_priority(self):
+        zone = Zone(id="zone", domain="example.com", type="master", ttl=None, driver=self.driver)
+        sibling = self.driver._to_record(
+            {
+                "name": "mail",
+                "type": "MX",
+                "data": "mx.example.net",
+                "priority": 20,
+                "ttl": 300,
+            },
+            zone,
+        )
+        record = self.driver._to_record(
+            {
+                "name": "mail",
+                "type": "MX",
+                "data": "mx.example.net",
+                "priority": 10,
+                "ttl": 300,
+            },
+            zone,
+        )
+        with patch.object(self.driver, "list_records", return_value=[sibling, record]):
+            with patch.object(self.driver.connection, "request") as request:
+                self.driver.update_record(record, data="new.example.net")
+
+        body = json.loads(request.call_args.kwargs["data"])
+        self.assertCountEqual(
+            [(item["data"], item["priority"]) for item in body],
+            [("mx.example.net", 20), ("new.example.net", 10)],
+        )
+
     def test_rename_adds_new_record_before_removing_old_value(self):
         zone = Zone(
             id="zone",

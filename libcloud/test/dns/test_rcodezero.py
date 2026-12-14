@@ -110,6 +110,17 @@ class RcodeZeroDNSTestCase(LibcloudTestCase):
         self.assertEqual(payload[0]["type"], "A")
         self.assertEqual(payload[0]["records"], [{"content": "192.0.2.10"}])
 
+    def test_create_record_from_newly_created_zone_uses_rooted_owner(self):
+        with mock.patch.object(self.driver.connection, "request"):
+            zone = self.driver.create_zone("new.example.at")
+
+        self.driver.list_records = lambda zone: []
+        with mock.patch.object(self.driver.connection, "request") as request:
+            self.driver.create_record("www", zone, RecordType.A, "192.0.2.1")
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(payload[0]["name"], "www.new.example.at.")
+
     def test_create_zone(self):
         extra = {"masters": ["193.0.2.2"]}
         zone = self.driver.create_zone("example.at", type="slave", extra=extra)

@@ -296,6 +296,30 @@ class CloudFlareDNSDriverTestCase(unittest.TestCase):
         self.assertEqual(sent.json["content"], record.data)
         self.assertEqual(sent.json["ttl"], 180)
 
+    def test_data_only_update_preserves_existing_ttl(self):
+        zone = self.driver.list_zones()[0]
+        record = zone.list_records()[0]
+        record.ttl = 300
+        response = type(
+            "Response",
+            (),
+            {
+                "object": {
+                    "result": {
+                        "id": record.id,
+                        "name": record.hostname,
+                        "type": record.type,
+                        "content": "192.0.2.99",
+                        "ttl": 300,
+                    }
+                }
+            },
+        )()
+        with patch.object(self.driver.connection, "request", return_value=response) as request:
+            self.driver.update_record(record, data="192.0.2.99")
+
+        self.assertEqual(request.call_args.kwargs["data"]["ttl"], 300)
+
     def test_update_mx_preserves_priority_when_only_ttl_changes(self):
         zone = self.driver.list_zones()[0]
         record = next(item for item in self.driver.list_records(zone) if item.type == RecordType.MX)

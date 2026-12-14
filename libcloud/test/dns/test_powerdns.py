@@ -281,6 +281,38 @@ class PowerDNSTestCase(LibcloudTestCase):
             ],
         )
 
+    def test_v4_case_only_rename_replaces_rrset_once(self):
+        self.driver.api_root = "/api/v1"
+        record = Record(
+            id=None,
+            name="www",
+            data="192.0.2.1",
+            type=RecordType.A,
+            zone=self.test_zone,
+            driver=self.driver,
+            ttl=300,
+        )
+        sibling = Record(
+            id=None,
+            name="www",
+            data="192.0.2.2",
+            type=RecordType.A,
+            zone=self.test_zone,
+            driver=self.driver,
+            ttl=300,
+        )
+        with patch.object(self.driver, "list_records", return_value=[record, sibling]):
+            with patch.object(self.driver.connection, "request") as request:
+                self.driver.update_record(record, name="WWW", data="192.0.2.3")
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(len(payload["rrsets"]), 1)
+        self.assertEqual(payload["rrsets"][0]["changetype"], "REPLACE")
+        self.assertEqual(
+            [item["content"] for item in payload["rrsets"][0]["records"]],
+            ["192.0.2.2", "192.0.2.3"],
+        )
+
     def test_v4_delete_preserves_other_values_in_the_rrset(self):
         self.driver.api_root = "/api/v1"
         record = Record(

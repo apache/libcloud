@@ -230,17 +230,18 @@ class GandiLiveTests(unittest.TestCase):
         self.assertEqual(record.id, "A:example.com.example.com.")
         self.assertEqual(self.driver.from_default_id(self.test_zone, record.id).name, record.name)
 
-        with patch.object(self.driver.connection, "request") as request:
-            self.driver.update_record(record, None, None, "192.0.2.3", None)
-            self.assertEqual(
-                request.call_args.kwargs["action"],
-                "/api/v5/domains/example.com/records/example.com/A",
-            )
-            self.driver.delete_record(record)
-            self.assertEqual(
-                request.call_args.kwargs["action"],
-                "/api/v5/domains/example.com/records/example.com/A",
-            )
+        with patch.object(self.driver, "list_records", return_value=[record]):
+            with patch.object(self.driver.connection, "request") as request:
+                self.driver.update_record(record, None, None, "192.0.2.3", None)
+                self.assertEqual(
+                    request.call_args.kwargs["action"],
+                    "/api/v5/domains/example.com/records/example.com/A",
+                )
+                self.driver.delete_record(record)
+                self.assertEqual(
+                    request.call_args.kwargs["action"],
+                    "/api/v5/domains/example.com/records/example.com/A",
+                )
 
     def test_create_record_doesnt_throw_if_ttl_is_not_provided(self):
         record = self.driver.create_record("alice", self.test_zone, "AAAA", "::1")
@@ -298,8 +299,48 @@ class GandiLiveTests(unittest.TestCase):
         self.assertEqual(record.type, self.test_record.type)
         self.assertEqual(record.data, "192.0.2.9")
 
+    def test_delete_record_preserves_other_values_in_rrset(self):
+        record = Record(
+            id="A:bob",
+            name="bob",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=self.test_zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300},
+        )
+        sibling = Record(
+            id="A:bob",
+            name="bob",
+            type=RecordType.A,
+            data="192.0.2.2",
+            zone=self.test_zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"ttl": 300},
+        )
+        with patch.object(self.driver, "list_records", return_value=[record, sibling]):
+            with patch.object(self.driver.connection, "request") as request:
+                self.assertTrue(self.driver.delete_record(record))
+
+        self.assertEqual(request.call_args.kwargs["method"], "PUT")
+        self.assertEqual(
+            request.call_args.kwargs["action"],
+            "/api/v5/domains/example.com/records/bob/A",
+        )
+        self.assertEqual(
+            request.call_args.kwargs["data"],
+            {"rrset_values": ["192.0.2.2"], "rrset_ttl": 300},
+        )
+
     def test_delete_record(self):
-        success = self.driver.delete_record(self.test_record)
+        record = next(
+            item
+            for item in self.driver.list_records(self.test_zone)
+            if item.name == "bob" and item.type == RecordType.A
+        )
+        success = self.driver.delete_record(record)
 
         sent = GandiLiveMockHttp.history.pop()
         self.assertEqual(sent.method, "DELETE")

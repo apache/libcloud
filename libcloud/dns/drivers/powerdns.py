@@ -430,6 +430,10 @@ class PowerDNSDriver(DNSDriver):
         response = self.connection.request(action=action, method="GET")
         return self._to_zones(response)
 
+    @staticmethod
+    def _rrset_name_key(name):
+        return name.rstrip(".").casefold()
+
     def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
@@ -505,10 +509,14 @@ class PowerDNSDriver(DNSDriver):
             old_rrset = [
                 item
                 for item in current_records
-                if item.fqdn == record.fqdn and item.type == record.type
+                if self._rrset_name_key(item.fqdn) == self._rrset_name_key(record.fqdn)
+                and item.type == record.type
             ]
             new_rrset = [
-                item for item in current_records if item.fqdn == hostname and item.type == type
+                item
+                for item in current_records
+                if self._rrset_name_key(item.fqdn) == self._rrset_name_key(hostname)
+                and item.type == type
             ]
 
             target_removed = False
@@ -519,7 +527,10 @@ class PowerDNSDriver(DNSDriver):
                     continue
                 old_siblings.append(item)
 
-            same_rrset = hostname == record.fqdn and type == record.type
+            same_rrset = (
+                self._rrset_name_key(hostname) == self._rrset_name_key(record.fqdn)
+                and type == record.type
+            )
             if same_rrset:
                 siblings = old_siblings
                 new_records = [self._record_to_api_value(item) for item in siblings]

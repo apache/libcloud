@@ -379,6 +379,8 @@ class CloudFlareDNSDriver(DNSDriver):
         type = record.type if type is None else type
         data = record.data if data is None else data
         effective_extra = dict(record.extra or {})
+        if record.ttl is not None:
+            effective_extra.setdefault("ttl", record.ttl)
         effective_extra.update(extra or {})
         content, data = self._normalize_record_data_for_api(type=type, data=data)
         # Preserve Record.name when it is passed back explicitly: it is

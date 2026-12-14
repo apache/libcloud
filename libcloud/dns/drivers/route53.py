@@ -323,6 +323,23 @@ class Route53DNSDriver(DNSDriver):
                 other_record["data"], other_record.get("extra", {})
             )
 
+        # Route 53 deletes an entire RRset even when the DELETE request lists
+        # every value. Recreate the untouched values so delete_record removes
+        # only the selected Libcloud record.
+        if other_records:
+            change = ET.SubElement(changes, "Change")
+            ET.SubElement(change, "Action").text = "CREATE"
+            rrs = ET.SubElement(change, "ResourceRecordSet")
+            ET.SubElement(rrs, "Name").text = record.hostname
+            ET.SubElement(rrs, "Type").text = self.RECORD_TYPE_MAP[record.type]
+            ET.SubElement(rrs, "TTL").text = str(record.extra.get("ttl", "0"))
+            rrecs = ET.SubElement(rrs, "ResourceRecords")
+            for other_record in other_records:
+                rrec = ET.SubElement(rrecs, "ResourceRecord")
+                ET.SubElement(rrec, "Value").text = self._to_record_value(
+                    other_record["data"], other_record.get("extra", {})
+                )
+
         uri = API_ROOT + "hostedzone/" + record.zone.id + "/rrset"
         data = ET.tostring(changeset)
         self.connection.set_context({"zone_id": record.zone.id})
@@ -451,27 +468,36 @@ class Route53DNSDriver(DNSDriver):
                 other_record["data"], other_record.get("extra", {})
             )
 
-        # Re-create new (updated) records. Since we are updating a multi value
-        # record, only a single record is updated and others are left as is.
-        change = ET.SubElement(changes, "Change")
-        ET.SubElement(change, "Action").text = "CREATE"
+        # Re-create the existing RRset. For a rename/type change, keep the
+        # untouched values at the old owner and move only the selected value.
+        same_rrset = (
+            name.rstrip(".").casefold() == record.fqdn.rstrip(".").casefold()
+            and type == record.type
+        )
+        if same_rrset:
+            old_rrset_values = [(data, extra)] + [
+                (item["data"], item.get("extra", {})) for item in other_records
+            ]
+            rrsets_to_create = [(name, type, extra, old_rrset_values)]
+        else:
+            rrsets_to_create = []
+            if other_records:
+                old_values = [(item["data"], item.get("extra", {})) for item in other_records]
+                rrsets_to_create.append((record.hostname, record.type, record.extra, old_values))
+            rrsets_to_create.append((name, type, extra, [(data, extra)]))
 
-        rrs = ET.SubElement(change, "ResourceRecordSet")
+        for rrset_name, rrset_type, rrset_extra, values in rrsets_to_create:
+            change = ET.SubElement(changes, "Change")
+            ET.SubElement(change, "Action").text = "CREATE"
+            rrs = ET.SubElement(change, "ResourceRecordSet")
+            ET.SubElement(rrs, "Name").text = rrset_name
+            ET.SubElement(rrs, "Type").text = self.RECORD_TYPE_MAP[rrset_type]
+            ET.SubElement(rrs, "TTL").text = str(rrset_extra.get("ttl", "0"))
+            rrecs = ET.SubElement(rrs, "ResourceRecords")
+            for value_data, value_extra in values:
+                rrec = ET.SubElement(rrecs, "ResourceRecord")
+                ET.SubElement(rrec, "Value").text = self._to_record_value(value_data, value_extra)
 
-        ET.SubElement(rrs, "Name").text = name
-        ET.SubElement(rrs, "Type").text = self.RECORD_TYPE_MAP[type]
-        ET.SubElement(rrs, "TTL").text = str(extra.get("ttl", "0"))
-
-        rrecs = ET.SubElement(rrs, "ResourceRecords")
-
-        rrec = ET.SubElement(rrecs, "ResourceRecord")
-        ET.SubElement(rrec, "Value").text = self._to_record_value(data, extra)
-
-        for other_record in other_records:
-            rrec = ET.SubElement(rrecs, "ResourceRecord")
-            ET.SubElement(rrec, "Value").text = self._to_record_value(
-                other_record["data"], other_record.get("extra", {})
-            )
         uri = API_ROOT + "hostedzone/" + record.zone.id + "/rrset"
         data = ET.tostring(changeset)
         self.connection.set_context({"zone_id": record.zone.id})

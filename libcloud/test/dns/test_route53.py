@@ -590,6 +590,66 @@ class Route53Tests(unittest.TestCase):
         xml = Route53MockHttp.history[-1].body.decode()
         self.assertIn("<Name>www.t.com.t.com</Name>", xml)
 
+    def test_delete_multi_value_record_preserves_siblings(self):
+        zone = Zone(id="zone", domain="example.com", type="master", ttl=300, driver=self.driver)
+        record = Record(
+            id="A:www",
+            name="www",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={
+                "ttl": 300,
+                "_multi_value": True,
+                "_other_records": [{"data": "192.0.2.2", "extra": {"ttl": 300}}],
+            },
+        )
+        with mock.patch.object(
+            self.driver.connection, "request", return_value=SimpleNamespace(status=200)
+        ) as request:
+            self.assertTrue(self.driver.delete_record(record))
+
+        root = ET.fromstring(request.call_args.kwargs["data"])
+        changes = root.findall(".//{*}Change")
+        self.assertEqual([item.findtext("{*}Action") for item in changes], ["DELETE", "CREATE"])
+        values = [[item.text for item in change.findall(".//{*}Value")] for change in changes]
+        self.assertEqual(values[0], ["192.0.2.1", "192.0.2.2"])
+        self.assertEqual(values[1], ["192.0.2.2"])
+
+    def test_renaming_multi_value_record_keeps_siblings_at_old_name(self):
+        zone = Zone(id="zone", domain="example.com", type="master", ttl=300, driver=self.driver)
+        record = Record(
+            id="A:www",
+            name="www",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={
+                "ttl": 300,
+                "_multi_value": True,
+                "_other_records": [{"data": "192.0.2.2", "extra": {"ttl": 300}}],
+            },
+        )
+        with mock.patch.object(self.driver, "_with_record_set_metadata", return_value=record):
+            with mock.patch.object(
+                self.driver.connection, "request", return_value=SimpleNamespace(status=200)
+            ) as request:
+                self.driver.update_record(record, name="mail", data="192.0.2.3")
+
+        root = ET.fromstring(request.call_args.kwargs["data"])
+        changes = root.findall(".//{*}Change")
+        names = [change.findtext(".//{*}Name") for change in changes]
+        values = [[item.text for item in change.findall(".//{*}Value")] for change in changes]
+        self.assertEqual(
+            names,
+            ["www.example.com", "www.example.com", "mail.example.com."],
+        )
+        self.assertEqual(values, [["192.0.2.1", "192.0.2.2"], ["192.0.2.2"], ["192.0.2.3"]])
+
     def test_delete_multi_value_record(self):
         zone = self.driver.list_zones()[0]
         records = [r for r in self.driver.list_records(zone=zone) if r.type == RecordType.MX]
@@ -613,13 +673,21 @@ class Route53Tests(unittest.TestCase):
         if not isinstance(data, str):
             data = data.decode("utf-8")
 
-        # Route53 only accepts a DELETE which lists every value in the record
-        # set, so all the values need to be included in the changeset.
-        values = re.findall(r"<Value>(.*?)</Value>", data)
+        changes = ET.fromstring(data).findall(".//{*}Change")
+        self.assertEqual([change.findtext("{*}Action") for change in changes], ["DELETE", "CREATE"])
         self.assertEqual(
-            values,
+            [item.text for item in changes[0].findall(".//{*}Value")],
             [
                 "1 ASPMX.L.GOOGLE.COM.",
+                "5 ALT1.ASPMX.L.GOOGLE.COM.",
+                "5 ALT2.ASPMX.L.GOOGLE.COM.",
+                "10 ASPMX2.GOOGLEMAIL.COM.",
+                "10 ASPMX3.GOOGLEMAIL.COM.",
+            ],
+        )
+        self.assertEqual(
+            [item.text for item in changes[1].findall(".//{*}Value")],
+            [
                 "5 ALT1.ASPMX.L.GOOGLE.COM.",
                 "5 ALT2.ASPMX.L.GOOGLE.COM.",
                 "10 ASPMX2.GOOGLEMAIL.COM.",
@@ -663,12 +731,24 @@ class Route53Tests(unittest.TestCase):
         if not isinstance(data, str):
             data = data.decode("utf-8")
 
-        values = re.findall(r"<Value>(.*?)</Value>", data)
+        changes = ET.fromstring(data).findall(".//{*}Change")
+        self.assertEqual([change.findtext("{*}Action") for change in changes], ["DELETE", "CREATE"])
         self.assertEqual(
-            sorted(values),
+            sorted(item.text for item in changes[0].findall(".//{*}Value")),
             sorted(
                 [
                     "1 ASPMX.L.GOOGLE.COM.",
+                    "5 ALT1.ASPMX.L.GOOGLE.COM.",
+                    "5 ALT2.ASPMX.L.GOOGLE.COM.",
+                    "10 ASPMX2.GOOGLEMAIL.COM.",
+                    "10 ASPMX3.GOOGLEMAIL.COM.",
+                ]
+            ),
+        )
+        self.assertEqual(
+            sorted(item.text for item in changes[1].findall(".//{*}Value")),
+            sorted(
+                [
                     "5 ALT1.ASPMX.L.GOOGLE.COM.",
                     "5 ALT2.ASPMX.L.GOOGLE.COM.",
                     "10 ASPMX2.GOOGLEMAIL.COM.",

@@ -223,6 +223,14 @@ class GoDaddyDNSDriver(DNSDriver):
             extra=extra,
         )
 
+    @staticmethod
+    def _same_record_value(left, right):
+        if left.data != right.data:
+            return False
+        if right.type == RecordType.MX:
+            return (left.extra or {}).get("priority") == (right.extra or {}).get("priority")
+        return True
+
     def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
@@ -269,7 +277,7 @@ class GoDaddyDNSDriver(DNSDriver):
             payload = []
             replaced = False
             for item in old_rrset:
-                if not replaced and item.data == record.data:
+                if not replaced and self._same_record_value(item, record):
                     payload.append(new_record)
                     replaced = True
                 else:
@@ -289,7 +297,7 @@ class GoDaddyDNSDriver(DNSDriver):
         else:
             remaining = list(old_rrset)
             for index, item in enumerate(remaining):
-                if item.data == record.data:
+                if self._same_record_value(item, record):
                     del remaining[index]
                     break
             old_payload = []

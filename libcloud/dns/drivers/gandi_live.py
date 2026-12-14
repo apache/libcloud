@@ -254,13 +254,8 @@ class GandiLiveDNSDriver(BaseGandiLiveDriver, DNSDriver):
         record_data["rrset_type"] = self.RECORD_TYPE_MAP[record.type]
         return self._to_record(record_data, record.zone)[0]
 
-    """
-    The Gandi service considers all values for a name-type combination to be
-    one record.  Deleting that name-type record means deleting all values for
-    it.
-    """
-
     def delete_record(self, record):
+        """Delete one RRset value while preserving any remaining values."""
         record_name = self._api_record_name(record.name)
         action = "{}/domains/{}/records/{}/{}".format(
             API_BASE,
@@ -269,7 +264,41 @@ class GandiLiveDNSDriver(BaseGandiLiveDriver, DNSDriver):
             self.RECORD_TYPE_MAP[record.type],
         )
         try:
-            self.connection.request(action=action, method="DELETE")
+            rrset = [
+                item
+                for item in self.list_records(record.zone)
+                if item.name == record.name and item.type == record.type
+            ]
+            remaining = list(rrset)
+            target_removed = False
+            for index, item in enumerate(remaining):
+                same_value = item.data == record.data
+                if record.type == RecordType.MX:
+                    same_value = same_value and (item.extra or {}).get("priority") == (
+                        record.extra or {}
+                    ).get("priority")
+                if same_value:
+                    del remaining[index]
+                    target_removed = True
+                    break
+
+            if not target_removed:
+                return False
+
+            if remaining:
+                values = []
+                for item in remaining:
+                    value = item.data
+                    if item.type == RecordType.MX:
+                        value = "{} {}".format((item.extra or {}).get("priority"), value)
+                    values.append(value)
+                record_data = {"rrset_values": values}
+                ttl = next((item.ttl for item in remaining if item.ttl is not None), None)
+                if ttl is not None:
+                    record_data["rrset_ttl"] = ttl
+                self.connection.request(action=action, method="PUT", data=record_data)
+            else:
+                self.connection.request(action=action, method="DELETE")
         except ResourceNotFoundError:
             raise RecordDoesNotExistError(
                 value="", driver=self.connection.driver, record_id=record.id

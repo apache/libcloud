@@ -219,7 +219,7 @@ class RcodeZeroDNSDriver(DNSDriver):
             raise ValueError(msg)
         payload = {"domain": domain.lower(), "type": type.lower()}
         payload.update(extra)
-        zone_id = domain + "."
+        zone_id = Zone.rooted(domain)
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="POST")
         except BaseHTTPError as e:
@@ -547,10 +547,13 @@ class RcodeZeroDNSDriver(DNSDriver):
             Zone(id=zone, domain=zone, type=None, ttl=None, driver=self)
         )
 
-        if name != "":
-            rrset["name"] = name + "." + zone + "."
+        zone_domain = Zone.unrooted(zone)
+        if zone_domain == ".":
+            rrset["name"] = Zone.rooted(name or "")
+        elif name:
+            rrset["name"] = Zone.rooted("{}.{}".format(name, zone_domain))
         else:
-            rrset["name"] = zone + "."
+            rrset["name"] = Zone.rooted(zone_domain)
 
         rrset["type"] = type
         rrset["changetype"] = action
