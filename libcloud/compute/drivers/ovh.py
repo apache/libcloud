@@ -262,8 +262,6 @@ class OvhNodeDriver(NodeDriver):
         if location:
             params_snapshot["region"] = location.id
 
-        # if ex_size:
-        #     params["flavorType"] = ex_size.
         response_snapshot = self.connection.request(action_snapshot, params=params_snapshot)
         private_images = self._to_images(response_snapshot.object)
 
@@ -646,7 +644,10 @@ class OvhNodeDriver(NodeDriver):
         return [self._to_size(obj) for obj in objs]
 
     def _to_image(self, obj):
-        extra = {"region": obj["region"], "visibility": obj["visibility"], "status": obj["status"]}
+        extra = {}
+        for key in ("region", "visibility", "status"):
+            if key in obj:
+                extra[key] = obj[key]
 
         return NodeImage(id=obj["id"], name=obj["name"], driver=self, extra=extra)
 
