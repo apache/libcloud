@@ -378,6 +378,8 @@ class CloudFlareDNSDriver(DNSDriver):
 
         type = record.type if type is None else type
         data = record.data if data is None else data
+        effective_extra = dict(record.extra or {})
+        effective_extra.update(extra or {})
         content, data = self._normalize_record_data_for_api(type=type, data=data)
         # Preserve Record.name when it is passed back explicitly: it is
         # already relative and may itself end in the zone domain.
@@ -394,7 +396,9 @@ class CloudFlareDNSDriver(DNSDriver):
         if data:
             body["data"] = data
 
-        merge_valid_keys(body, RECORD_UPDATE_ATTRIBUTES, extra)
+        merge_valid_keys(body, RECORD_UPDATE_ATTRIBUTES, effective_extra)
+        if type == RecordType.MX and effective_extra.get("priority") is not None:
+            body["priority"] = effective_extra["priority"]
 
         self.connection.set_context({"record_id": record.id})
         response = self.connection.request(url, data=body, method="PUT")

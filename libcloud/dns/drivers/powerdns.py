@@ -312,7 +312,33 @@ class PowerDNSDriver(DNSDriver):
         record_name = record.hostname
         if self._pdns_version() == 4:
             record_name = record.fqdn
-        payload = {"rrsets": [{"name": record_name, "type": record.type, "changetype": "DELETE"}]}
+            rrset = [
+                item
+                for item in self.list_records(record.zone)
+                if item.fqdn == record.fqdn and item.type == record.type
+            ]
+            siblings = []
+            target_removed = False
+            for item in rrset:
+                if not target_removed and item.data == record.data:
+                    target_removed = True
+                    continue
+                siblings.append(item)
+            if not target_removed:
+                return False
+            if siblings:
+                payload_rrset = {
+                    "name": record_name,
+                    "type": record.type,
+                    "changetype": "REPLACE",
+                    "ttl": siblings[0].ttl,
+                    "records": [self._record_to_api_value(item) for item in siblings],
+                }
+            else:
+                payload_rrset = {"name": record_name, "type": record.type, "changetype": "DELETE"}
+        else:
+            payload_rrset = {"name": record_name, "type": record.type, "changetype": "DELETE"}
+        payload = {"rrsets": [payload_rrset]}
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="PATCH")
         except BaseHTTPError:
@@ -473,24 +499,72 @@ class PowerDNSDriver(DNSDriver):
             updated_record = {
                 "content": data,
                 "disabled": disabled,
-                "set-ptr": False,
+                "set-ptr": extra.get("set-ptr", False),
             }
-            replace_rrset = {
-                "name": hostname,
-                "type": type,
-                "changetype": "REPLACE",
-                "ttl": extra["ttl"],
-                "records": [updated_record],
-            }
-            payload = {"rrsets": []}
-            if hostname != record.fqdn or type != record.type:
-                payload["rrsets"].append(
-                    {"name": record.fqdn, "type": record.type, "changetype": "DELETE"}
-                )
-            payload["rrsets"].append(replace_rrset)
+            current_records = self.list_records(record.zone)
+            old_rrset = [
+                item
+                for item in current_records
+                if item.fqdn == record.fqdn and item.type == record.type
+            ]
+            new_rrset = [
+                item for item in current_records if item.fqdn == hostname and item.type == type
+            ]
+
+            target_removed = False
+            old_siblings = []
+            for item in old_rrset:
+                if not target_removed and item.data == record.data:
+                    target_removed = True
+                    continue
+                old_siblings.append(item)
+
+            same_rrset = hostname == record.fqdn and type == record.type
+            if same_rrset:
+                siblings = old_siblings
+                new_records = [self._record_to_api_value(item) for item in siblings]
+                new_records.append(updated_record)
+                payload = {
+                    "rrsets": [
+                        {
+                            "name": hostname,
+                            "type": type,
+                            "changetype": "REPLACE",
+                            "ttl": extra["ttl"],
+                            "records": new_records,
+                        }
+                    ]
+                }
+            else:
+                payload = {"rrsets": []}
+                if old_siblings:
+                    payload["rrsets"].append(
+                        {
+                            "name": record.fqdn,
+                            "type": record.type,
+                            "changetype": "REPLACE",
+                            "ttl": old_siblings[0].ttl,
+                            "records": [self._record_to_api_value(item) for item in old_siblings],
+                        }
+                    )
+                elif target_removed or not old_rrset:
+                    payload["rrsets"].append(
+                        {"name": record.fqdn, "type": record.type, "changetype": "DELETE"}
+                    )
+
+                new_records = [self._record_to_api_value(item) for item in new_rrset]
+                new_records.append(updated_record)
+                replace_rrset = {
+                    "name": hostname,
+                    "type": type,
+                    "changetype": "REPLACE",
+                    "ttl": extra["ttl"],
+                    "records": new_records,
+                }
+                payload["rrsets"].append(replace_rrset)
 
             if "comment" in extra:
-                replace_rrset["comments"] = extra["comment"]
+                payload["rrsets"][-1]["comments"] = extra["comment"]
 
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="PATCH")
@@ -546,6 +620,11 @@ class PowerDNSDriver(DNSDriver):
             data = item["content"]
         else:
             data = record["content"]
+        extra = {}
+        if record:
+            for key in ("disabled", "set-ptr"):
+                if key in record:
+                    extra[key] = record[key]
         return Record(
             id=None,
             name=item["name"],
@@ -554,8 +633,16 @@ class PowerDNSDriver(DNSDriver):
             zone=zone,
             driver=self,
             ttl=item["ttl"],
-            extra={"disabled": record["disabled"]} if record and "disabled" in record else {},
+            extra=extra,
         )
+
+    @staticmethod
+    def _record_to_api_value(record):
+        return {
+            "content": record.data,
+            "disabled": (record.extra or {}).get("disabled", False),
+            "set-ptr": (record.extra or {}).get("set-ptr", False),
+        }
 
     def _to_records(self, items, zone):
         records = []

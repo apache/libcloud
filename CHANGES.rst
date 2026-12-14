@@ -229,7 +229,9 @@ DNS
   such as ``@``. Generated and provider-specific record identifiers may change
   when names are normalized; callers should treat ``Record.id`` as opaque and
   obtain it from the driver instead of constructing or persisting assumptions
-  about its format. The unsupported Zerigo DNS driver has been removed.
+  about its format. Partial updates to multi-value RRsets retain sibling values
+  and existing per-record attributes rather than replacing the complete set with
+  only the changed value. The unsupported Zerigo DNS driver has been removed.
   Use of RcodeZero API v1 is deprecated. The driver defaults to API v2, which
   remains supported; explicitly select ``api_version="v1"`` only for legacy
   deployments while it remains available. The DNSimple driver is also

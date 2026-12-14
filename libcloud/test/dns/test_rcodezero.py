@@ -75,6 +75,18 @@ class RcodeZeroDNSTestCase(LibcloudTestCase):
         self.assertEqual(payload[0]["type"], "A")
         self.assertEqual(payload[0]["records"], [{"content": "192.0.2.1"}])
 
+    def test_partial_extra_update_preserves_disabled_flag(self):
+        record = self.test_record
+        record.extra = {"disabled": True}
+        self.driver.list_records = lambda zone: []
+
+        with mock.patch.object(self.driver.connection, "request") as request:
+            self.driver.update_record(record, extra={"ttl": 600})
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(payload[0]["ttl"], 600)
+        self.assertEqual(payload[0]["records"], [{"content": record.data, "disabled": True}])
+
     def test_update_record_with_explicit_fqdn_normalizes_name(self):
         record = Record(
             id=None,

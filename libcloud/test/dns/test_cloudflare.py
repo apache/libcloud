@@ -15,6 +15,7 @@
 
 import sys
 import json
+from unittest.mock import patch
 
 from libcloud.test import MockHttp, unittest
 from libcloud.dns.types import RecordType, ZoneDoesNotExistError, RecordDoesNotExistError
@@ -294,6 +295,31 @@ class CloudFlareDNSDriverTestCase(unittest.TestCase):
         self.assertEqual(sent.json["name"], "example.com")
         self.assertEqual(sent.json["content"], record.data)
         self.assertEqual(sent.json["ttl"], 180)
+
+    def test_update_mx_preserves_priority_when_only_ttl_changes(self):
+        zone = self.driver.list_zones()[0]
+        record = next(item for item in self.driver.list_records(zone) if item.type == RecordType.MX)
+        priority = record.extra["priority"]
+
+        response = type(
+            "Response",
+            (),
+            {
+                "object": {
+                    "result": {
+                        "id": record.id,
+                        "name": record.hostname,
+                        "type": "MX",
+                        "content": record.data,
+                        "priority": priority,
+                    }
+                }
+            },
+        )()
+        with patch.object(self.driver.connection, "request", return_value=response) as request:
+            self.driver.update_record(record, extra={"ttl": 180})
+
+        self.assertEqual(request.call_args.kwargs["data"]["priority"], priority)
 
     def test_create_record_apex_with_none_name(self):
         zone = self.driver.list_zones()[0]

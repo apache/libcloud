@@ -244,6 +244,71 @@ class PowerDNSTestCase(LibcloudTestCase):
         chained_payload = PowerDNSMockHttp.history.pop().json
         self.assertTrue(chained_payload["rrsets"][-1]["records"][0]["disabled"])
 
+    def test_v4_update_preserves_other_values_in_the_rrset(self):
+        self.driver.api_root = "/api/v1"
+        zone = self.test_zone
+        record = Record(
+            id=None,
+            name="www",
+            data="192.0.2.1",
+            type=RecordType.A,
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"disabled": False, "set-ptr": True},
+        )
+        sibling = Record(
+            id=None,
+            name="www",
+            data="192.0.2.2",
+            type=RecordType.A,
+            zone=zone,
+            driver=self.driver,
+            ttl=300,
+            extra={"disabled": True},
+        )
+        with patch.object(self.driver, "list_records", return_value=[record, sibling]):
+            with patch.object(self.driver.connection, "request") as request:
+                self.driver.update_record(record, data="192.0.2.3")
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(len(payload["rrsets"]), 1)
+        self.assertEqual(
+            payload["rrsets"][0]["records"],
+            [
+                {"content": "192.0.2.2", "disabled": True, "set-ptr": False},
+                {"content": "192.0.2.3", "disabled": False, "set-ptr": True},
+            ],
+        )
+
+    def test_v4_delete_preserves_other_values_in_the_rrset(self):
+        self.driver.api_root = "/api/v1"
+        record = Record(
+            id=None,
+            name="www",
+            data="192.0.2.1",
+            type=RecordType.A,
+            zone=self.test_zone,
+            driver=self.driver,
+            ttl=300,
+        )
+        sibling = Record(
+            id=None,
+            name="www",
+            data="192.0.2.2",
+            type=RecordType.A,
+            zone=self.test_zone,
+            driver=self.driver,
+            ttl=300,
+        )
+        with patch.object(self.driver, "list_records", return_value=[record, sibling]):
+            with patch.object(self.driver.connection, "request") as request:
+                self.assertTrue(self.driver.delete_record(record))
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(payload["rrsets"][0]["changetype"], "REPLACE")
+        self.assertEqual(payload["rrsets"][0]["records"][0]["content"], "192.0.2.2")
+
     def test_update_record_without_extra_preserves_ttl(self):
         record = Record(
             id=None,
@@ -275,20 +340,22 @@ class PowerDNSTestCase(LibcloudTestCase):
             create_payload = json.loads(request.call_args.kwargs["data"])
             self.assertEqual(create_payload["rrsets"][0]["name"], "www.example.com.")
 
-            self.driver.update_record(
-                record=self.test_record,
-                name="www.example.com.",
-                type=RecordType.A,
-                data="192.0.2.3",
-                extra={"ttl": 300},
-            )
+            with patch.object(self.driver, "list_records", return_value=[self.test_record]):
+                self.driver.update_record(
+                    record=self.test_record,
+                    name="www.example.com.",
+                    type=RecordType.A,
+                    data="192.0.2.3",
+                    extra={"ttl": 300},
+                )
             update_payload = json.loads(request.call_args.kwargs["data"])
             self.assertEqual(update_payload["rrsets"][0]["changetype"], "DELETE")
             self.assertEqual(update_payload["rrsets"][0]["name"], "example.com.")
             self.assertEqual(update_payload["rrsets"][-1]["changetype"], "REPLACE")
             self.assertEqual(update_payload["rrsets"][-1]["name"], "www.example.com.")
 
-            self.driver.delete_record(self.test_record)
+            with patch.object(self.driver, "list_records", return_value=[self.test_record]):
+                self.driver.delete_record(self.test_record)
             delete_payload = json.loads(request.call_args.kwargs["data"])
             self.assertEqual(delete_payload["rrsets"][0]["name"], "example.com.")
 

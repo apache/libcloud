@@ -258,13 +258,59 @@ class GoDaddyDNSDriver(DNSDriver):
             effective_extra.setdefault("ttl", record.ttl)
         effective_extra.update(extra or {})
         new_record = self._format_record(name, type, data, effective_extra)
-        self.connection.request(
-            "/v1/domains/{}/records/{}/{}".format(
-                record.zone.domain, record.type, record.name or "@"
-            ),
-            method="PUT",
-            data=json.dumps([new_record]),
-        )
+        current_records = self.list_records(record.zone)
+        old_rrset = [
+            item
+            for item in current_records
+            if item.name == record.name and item.type == record.type
+        ]
+        same_rrset = name == record.name and type == record.type
+        if same_rrset:
+            payload = []
+            replaced = False
+            for item in old_rrset:
+                if not replaced and item.data == record.data:
+                    payload.append(new_record)
+                    replaced = True
+                else:
+                    item_extra = dict(item.extra or {})
+                    if item.ttl is not None:
+                        item_extra.setdefault("ttl", item.ttl)
+                    payload.append(self._format_record(item.name, item.type, item.data, item_extra))
+            if not replaced:
+                payload.append(new_record)
+            self.connection.request(
+                "/v1/domains/{}/records/{}/{}".format(
+                    record.zone.domain, record.type, record.name or "@"
+                ),
+                method="PUT",
+                data=json.dumps(payload),
+            )
+        else:
+            remaining = list(old_rrset)
+            for index, item in enumerate(remaining):
+                if item.data == record.data:
+                    del remaining[index]
+                    break
+            old_payload = []
+            for item in remaining:
+                item_extra = dict(item.extra or {})
+                if item.ttl is not None:
+                    item_extra.setdefault("ttl", item.ttl)
+                old_payload.append(self._format_record(item.name, item.type, item.data, item_extra))
+            self.connection.request(
+                "/v1/domains/{}/records".format(record.zone.domain),
+                method="PATCH",
+                data=json.dumps([new_record]),
+            )
+            if old_rrset:
+                self.connection.request(
+                    "/v1/domains/{}/records/{}/{}".format(
+                        record.zone.domain, record.type, record.name or "@"
+                    ),
+                    method="PUT",
+                    data=json.dumps(old_payload),
+                )
         id = self._get_id_of_record(name, type)
         return Record(
             id=id,
@@ -432,7 +478,7 @@ class GoDaddyDNSDriver(DNSDriver):
                 "type": type,
                 "name": name,
                 "data": data,
-                "priority": 1,
+                "priority": extra.get("priority", 1),
                 "ttl": extra.get("ttl", 5),
                 "service": extra.get("service", ""),
                 "protocol": extra.get("protocol", ""),
@@ -447,7 +493,7 @@ class GoDaddyDNSDriver(DNSDriver):
                 "ttl": extra.get("ttl", 5),
             }
         if type == RecordType.MX:
-            new_record["priority"] = 1
+            new_record["priority"] = extra.get("priority", 1)
         return new_record
 
     def _to_zones(self, items):
@@ -487,6 +533,11 @@ class GoDaddyDNSDriver(DNSDriver):
             # before Record normalizes the FQDN, so a relative name equal to
             # or ending in the zone domain is not mistaken for an FQDN.
             name = zone._hostname_from_prefix(name)
+        extra = {
+            key: item[key]
+            for key in ("priority", "service", "protocol", "port", "weight")
+            if key in item
+        }
         record = Record(
             id=id,
             name=name,
@@ -495,6 +546,7 @@ class GoDaddyDNSDriver(DNSDriver):
             zone=zone,
             driver=self,
             ttl=ttl,
+            extra=extra,
         )
         return record
 

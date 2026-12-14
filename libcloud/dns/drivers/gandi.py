@@ -252,6 +252,7 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
         filter_opts = {
             "name": self._provider_record_name(record.name),
             "type": self.RECORD_TYPE_MAP[record.type],
+            "value": self._provider_record_value(record),
         }
 
         update_value = data
@@ -282,6 +283,7 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
         filter_opts = {
             "name": self._provider_record_name(record.name),
             "type": self.RECORD_TYPE_MAP[record.type],
+            "value": self._provider_record_value(record),
         }
 
         with NewZoneVersion(self, record.zone) as vid:
@@ -298,3 +300,11 @@ class GandiDNSDriver(BaseGandiDriver, DNSDriver):
     def _provider_record_name(name):
         """Map Libcloud's empty apex name to Gandi's ``@`` marker."""
         return "@" if name in (None, "") else name
+
+    @staticmethod
+    def _provider_record_value(record):
+        """Return the provider-formatted value used to identify one RR value."""
+        extra = record.extra or {}
+        if record.type == RecordType.MX and extra.get("priority") is not None:
+            return "{} {}".format(extra["priority"], record.data)
+        return record.data

@@ -440,7 +440,9 @@ class RcodeZeroDNSDriver(DNSDriver):
         name = record.name if name is None else name
         type = record.type if type is None else type
         data = record.data if data is None else data
-        extra = record.extra if extra is None else extra
+        effective_extra = dict(record.extra or {})
+        effective_extra.update(extra or {})
+        extra = effective_extra
         action = "{}/zones/{}/rrsets".format(self.api_root, record.zone.id)
 
         payload = self._to_patchrequest(record.zone.id, record, name, type, data, extra, "update")

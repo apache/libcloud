@@ -176,8 +176,9 @@ class GoDaddyTests(unittest.TestCase):
         )
         self.assertEqual(record.name, "example.com")
 
-        with patch.object(self.driver.connection, "request") as request:
-            self.driver.update_record(record, name=record.name, data="192.0.2.2")
+        with patch.object(self.driver, "list_records", return_value=[record]):
+            with patch.object(self.driver.connection, "request") as request:
+                self.driver.update_record(record, name=record.name, data="192.0.2.2")
 
         self.assertEqual(request.call_args.args[0], "/v1/domains/example.com/records/A/example.com")
         payload = json.loads(request.call_args.kwargs["data"])
@@ -193,8 +194,9 @@ class GoDaddyTests(unittest.TestCase):
         self.assertEqual(created.name, "example.com")
         self.assertEqual(created.hostname, "example.com.example.com")
 
-        with patch.object(self.driver.connection, "request"):
-            updated = self.driver.update_record(created, data="192.0.2.2")
+        with patch.object(self.driver, "list_records", return_value=[created]):
+            with patch.object(self.driver.connection, "request"):
+                updated = self.driver.update_record(created, data="192.0.2.2")
         self.assertEqual(updated.name, "example.com")
         self.assertEqual(updated.hostname, "example.com.example.com")
 
@@ -218,6 +220,57 @@ class GoDaddyTests(unittest.TestCase):
         self.assertEqual(sent.json[0]["data"], "50.63.202.22")
         self.assertEqual(sent.json[0]["ttl"], 600)
 
+    def test_update_preserves_sibling_values_in_replaced_rrset(self):
+        zone = Zone(
+            id="zone",
+            domain="example.com",
+            type="master",
+            ttl=None,
+            driver=self.driver,
+        )
+        record = self.driver._to_record(
+            {"name": "www", "type": "A", "data": "192.0.2.1", "ttl": 300}, zone
+        )
+        sibling = self.driver._to_record(
+            {"name": "www", "type": "A", "data": "192.0.2.2", "ttl": 300}, zone
+        )
+        with patch.object(self.driver, "list_records", return_value=[record, sibling]):
+            with patch.object(self.driver.connection, "request") as request:
+                self.driver.update_record(record, data="192.0.2.3")
+
+        body = json.loads(request.call_args.kwargs["data"])
+        self.assertCountEqual(
+            body,
+            [
+                {"name": "www", "type": "A", "data": "192.0.2.2", "ttl": 300},
+                {"name": "www", "type": "A", "data": "192.0.2.3", "ttl": 300},
+            ],
+        )
+
+    def test_rename_adds_new_record_before_removing_old_value(self):
+        zone = Zone(
+            id="zone",
+            domain="example.com",
+            type="master",
+            ttl=None,
+            driver=self.driver,
+        )
+        record = self.driver._to_record(
+            {"name": "www", "type": "A", "data": "192.0.2.1", "ttl": 300}, zone
+        )
+        sibling = self.driver._to_record(
+            {"name": "www", "type": "A", "data": "192.0.2.2", "ttl": 300}, zone
+        )
+        with patch.object(self.driver, "list_records", return_value=[record, sibling]):
+            with patch.object(self.driver.connection, "request") as request:
+                self.driver.update_record(record, name="mail", data="192.0.2.3")
+
+        self.assertEqual(request.call_args_list[0].kwargs["method"], "PATCH")
+        self.assertEqual(request.call_args_list[1].kwargs["method"], "PUT")
+        old_rrset = json.loads(request.call_args_list[1].kwargs["data"])
+        self.assertEqual(len(old_rrset), 1)
+        self.assertEqual(old_rrset[0]["data"], sibling.data)
+
     def test_update_apex_record_uses_provider_marker_and_roundtrips_id(self):
         zone = Zone(
             id="177184419",
@@ -232,10 +285,11 @@ class GoDaddyTests(unittest.TestCase):
         self.assertEqual(record.name, "")
         self.assertEqual(record.id, "@:A")
 
-        with patch.object(self.driver.connection, "request") as request:
-            updated = self.driver.update_record(
-                record=record, name="", type=RecordType.A, data="50.63.202.22"
-            )
+        with patch.object(self.driver, "list_records", return_value=[record]):
+            with patch.object(self.driver.connection, "request") as request:
+                updated = self.driver.update_record(
+                    record=record, name="", type=RecordType.A, data="50.63.202.22"
+                )
 
         self.assertEqual(request.call_args.args[0], "/v1/domains/aperture-platform.com/records/A/@")
         self.assertEqual(updated.name, "")

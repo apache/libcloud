@@ -289,6 +289,17 @@ class GandiTests(unittest.TestCase):
         body = sent.body.replace(">/n<", "><")
         self.assertIn("<value><string>208.111.35.173</string></value>", body)
 
+    def test_update_deletes_only_the_selected_rrset_value(self):
+        zone = self.driver.list_zones()[0]
+        record = self.driver.list_records(zone=zone)[1]
+        old_data = record.data
+        GandiMockHttp.history.clear()
+
+        self.driver.update_record(record, data="192.0.2.10")
+
+        delete_call = GandiMockHttp.history[1].body.replace(">/n<", "><")
+        self.assertIn(f"<value><string>{old_data}</string></value>", delete_call)
+
     def test_update_record_preserves_explicit_dotted_relative_name(self):
         zone = self.driver.list_zones()[0]
         record = self.driver.list_records(zone=zone)[1]
@@ -354,6 +365,7 @@ class GandiTests(unittest.TestCase):
         self.assertIn(f"<value><int>{zone.id}</int></", data)
         self.assertIn("<value><int>1</int></", data)
         self.assertIn(f"<value><string>{record.name}</string></", data)
+        self.assertIn(f"<value><string>{record.data}</string></", data)
 
         self.assertTrue(status)
 
