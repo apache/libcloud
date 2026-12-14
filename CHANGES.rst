@@ -230,6 +230,13 @@ DNS
   when names are normalized; callers should treat ``Record.id`` as opaque and
   obtain it from the driver instead of constructing or persisting assumptions
   about its format. The unsupported Zerigo DNS driver has been removed.
+  Use of RcodeZero API v1 is deprecated. The driver defaults to API v2, which
+  remains supported; explicitly select ``api_version="v1"`` only for legacy
+  deployments while it remains available. The DNSimple driver is also
+  deprecated; it only implements API v1, which DNSimple permanently shut down
+  on May 31, 2018. The driver remains available under the deprecated providers
+  for compatibility, but it cannot successfully communicate with the service.
+  Migrate to a supported DNS driver.
   (GITHUB-2065)
 
   [Aaron Sierra - @aaron-sierra, Miguel Caballer - @micafer]

@@ -133,9 +133,8 @@ class RcodeZeroDNSDriver(DNSDriver):
         :param    port: Port used for connections.
         :type     port: ``int``
 
-        :param    api_version: Specifies the API version to use.
-                               ``v1`` is currently the only valid
-                               option (and default)
+        :param    api_version: API version to use. Defaults to ``v2``.
+                               The ``v1`` API is deprecated.
         :type     api_version: ``str``
 
         :return: ``None``

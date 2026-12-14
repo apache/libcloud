@@ -6,6 +6,12 @@ domains. Offers both a web interface and an iPhone application for adding and
 removing domains and DNS records as well as an HTTP API with various code
 libraries and tools.
 
+.. warning::
+
+   This driver is deprecated. It only implements DNSimple API v1, which was
+   permanently shut down on May 31, 2018, so requests from this driver cannot
+   succeed. Use a supported DNS driver instead.
+
 Instantiating the driver
 ------------------------
 
