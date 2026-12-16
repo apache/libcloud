@@ -890,6 +890,24 @@ class ShellOutSSHClientTests(LibcloudTestCase):
             cmd3, ["ssh", "-i", "/home/my.key", "-oConnectTimeout=5", "root@localhost"]
         )
 
+    def test_run_returns_stdout_and_stderr(self):
+        class MockChild:
+            returncode = 0
+
+            def communicate(*args, **kwargs):
+                return (b"out", b"err")
+
+        def mock_popen(*args, **kwargs):
+            return MockChild()
+
+        with patch("subprocess.Popen", mock_popen):
+            client = ShellOutSSHClient(hostname="localhost", username="root")
+            stdout, stderr, status = client.run("ls")
+
+        self.assertEqual(stdout, b"out")
+        self.assertEqual(stderr, b"err")
+        self.assertEqual(status, 0)
+
 
 if __name__ == "__main__":
     sys.exit(unittest.main())
