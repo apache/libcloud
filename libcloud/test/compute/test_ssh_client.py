@@ -588,6 +588,29 @@ class ParamikoSSHClientTests(LibcloudTestCase):
         self.assertEqual("ð\x90\x8d\x88", stderr)
         self.assertEqual(len(stderr), 4)
 
+    def test_run_multi_byte_utf8_character_split_between_reads(self):
+        conn_params = {"hostname": "dummy.host.org", "username": "ubuntu"}
+        client = ParamikoSSHClient(**conn_params)
+        client.SLEEP_DELAY = 0
+        euro = "\u20ac".encode("utf-8")
+
+        chan = Mock()
+        # The first read ends in the middle of the euro sign, and the rest of
+        # it only arrives on the next pass of the loop.
+        chan.exit_status_ready.side_effect = [False, False, True]
+        chan.recv_ready.side_effect = [True, False, True, False]
+        chan.recv.side_effect = [b"price: " + euro[:1], euro[1:] + b" ok"]
+        chan.recv_stderr_ready.return_value = False
+        chan.recv_exit_status.return_value = 0
+        client.client = Mock()
+        client.client.get_transport.return_value.open_session.return_value = chan
+
+        stdout, stderr, status = client.run("cmd")
+
+        self.assertEqual(stdout, "price: \u20ac ok")
+        self.assertEqual(stderr, "")
+        self.assertEqual(status, 0)
+
     def test_consume_stdout_chunk_contains_non_utf8_character(self):
         conn_params = {"hostname": "dummy.host.org", "username": "ubuntu"}
         client = ParamikoSSHClient(**conn_params)

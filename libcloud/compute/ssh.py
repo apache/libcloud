@@ -20,6 +20,7 @@ Wraps multiple ways to communicate over SSH.
 import os
 import re
 import time
+import codecs
 import logging
 import warnings
 import subprocess
@@ -532,6 +533,11 @@ class ParamikoSSHClient(BaseSSHClient):
         stdout = StringIO()
         stderr = StringIO()
 
+        # A multi byte UTF-8 character can be split between two reads, so keep
+        # one decoder per stream for the whole command.
+        stdout_decoder = codecs.getincrementaldecoder("utf-8")(errors="ignore")
+        stderr_decoder = codecs.getincrementaldecoder("utf-8")(errors="ignore")
+
         # Create a stdin file and immediately close it to prevent any
         # interactive script from hanging the process.
         stdin = chan.makefile("wb", bufsize)
@@ -550,8 +556,8 @@ class ParamikoSSHClient(BaseSSHClient):
         if exit_status_ready:
             # It's possible that some data is already available when exit
             # status is ready
-            stdout.write(self._consume_stdout(chan).getvalue())
-            stderr.write(self._consume_stderr(chan).getvalue())
+            stdout.write(self._consume_stdout(chan, decoder=stdout_decoder).getvalue())
+            stderr.write(self._consume_stderr(chan, decoder=stderr_decoder).getvalue())
 
         while not exit_status_ready:
             current_time = time.time()
@@ -567,8 +573,8 @@ class ParamikoSSHClient(BaseSSHClient):
                     cmd=cmd, timeout=timeout, stdout=stdout_str, stderr=stderr_str
                 )
 
-            stdout.write(self._consume_stdout(chan).getvalue())
-            stderr.write(self._consume_stderr(chan).getvalue())
+            stdout.write(self._consume_stdout(chan, decoder=stdout_decoder).getvalue())
+            stderr.write(self._consume_stderr(chan, decoder=stderr_decoder).getvalue())
 
             # We need to check the exist status here, because the command could
             # print some output and exit during this sleep below.
@@ -582,6 +588,9 @@ class ParamikoSSHClient(BaseSSHClient):
 
         # Receive the exit status code of the command we ran.
         status = chan.recv_exit_status()  # type: int
+
+        stdout.write(stdout_decoder.decode(b"", final=True))
+        stderr.write(stderr_decoder.decode(b"", final=True))
 
         stdout_str = stdout.getvalue()
         stderr_str = stderr.getvalue()
@@ -603,16 +612,19 @@ class ParamikoSSHClient(BaseSSHClient):
 
         return True
 
-    def _consume_stdout(self, chan):
+    def _consume_stdout(self, chan, decoder=None):
         """
         Try to consume stdout data from chan if it's receive ready.
         """
         stdout = self._consume_data_from_channel(
-            chan=chan, recv_method=chan.recv, recv_ready_method=chan.recv_ready
+            chan=chan,
+            recv_method=chan.recv,
+            recv_ready_method=chan.recv_ready,
+            decoder=decoder,
         )
         return stdout
 
-    def _consume_stderr(self, chan):
+    def _consume_stderr(self, chan, decoder=None):
         """
         Try to consume stderr data from chan if it's receive ready.
         """
@@ -620,15 +632,21 @@ class ParamikoSSHClient(BaseSSHClient):
             chan=chan,
             recv_method=chan.recv_stderr,
             recv_ready_method=chan.recv_stderr_ready,
+            decoder=decoder,
         )
         return stderr
 
-    def _consume_data_from_channel(self, chan, recv_method, recv_ready_method):
+    def _consume_data_from_channel(self, chan, recv_method, recv_ready_method, decoder=None):
         """
         Try to consume data from the provided channel.
 
         Keep in mind that data is only consumed if the channel is receive
         ready.
+
+        :param decoder: Incremental UTF-8 decoder to use. Pass the same
+                        decoder for every call on a stream, so a character
+                        split between two calls is decoded once both parts
+                        have been received.
         """
         result = StringIO()
         result_bytes = bytearray()
@@ -648,8 +666,12 @@ class ParamikoSSHClient(BaseSSHClient):
 
         # We only decode data at the end because a single chunk could contain
         # a part of multi byte UTF-8 character (whole multi bytes character
-        # could be split over two chunks)
-        result.write(result_bytes.decode("utf-8", errors="ignore"))
+        # could be split over two chunks). The character can also be split
+        # between two calls, which the incremental decoder handles.
+        if decoder is not None:
+            result.write(decoder.decode(bytes(result_bytes)))
+        else:
+            result.write(result_bytes.decode("utf-8", errors="ignore"))
         return result
 
     def _get_pkey_object(self, key, password=None):
