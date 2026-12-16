@@ -428,8 +428,15 @@ class ParamikoSSHClient(BaseSSHClient):
         if path[0] == "/":
             sftp.chdir("/")
         else:
-            # Relative path - start from a home directory (~)
+            # Relative path - start from a home directory (~). The SFTP client
+            # is reused between calls, so first reset the directory an earlier
+            # call changed to.
+            sftp.chdir(None)
             sftp.chdir(".")
+
+        # The directory relative paths are resolved against
+        cwd = sftp.getcwd()
+        cwd = self._sanitize_cwd(cwd=cwd)
 
         for part in head.split("/"):
             if part != "":
@@ -440,9 +447,6 @@ class ParamikoSSHClient(BaseSSHClient):
                     # catch EEXIST consistently *sigh*
                     pass
                 sftp.chdir(part)
-
-        cwd = sftp.getcwd()
-        cwd = self._sanitize_cwd(cwd=cwd)
 
         ak = sftp.file(tail, mode=mode)
         ak.write(contents)
@@ -472,8 +476,15 @@ class ParamikoSSHClient(BaseSSHClient):
         if path[0] == "/":
             sftp.chdir("/")
         else:
-            # Relative path - start from a home directory (~)
+            # Relative path - start from a home directory (~). The SFTP client
+            # is reused between calls, so first reset the directory an earlier
+            # call changed to.
+            sftp.chdir(None)
             sftp.chdir(".")
+
+        # The directory relative paths are resolved against
+        cwd = sftp.getcwd()
+        cwd = self._sanitize_cwd(cwd=cwd)
 
         for part in head.split("/"):
             if part != "":
@@ -485,10 +496,8 @@ class ParamikoSSHClient(BaseSSHClient):
                     pass
                 sftp.chdir(part)
 
-        cwd = sftp.getcwd()
-        cwd = self._sanitize_cwd(cwd=cwd)
-
-        sftp.putfo(fo, path)
+        # We're already in the target directory
+        sftp.putfo(fo, tail)
         if chmod is not None:
             ak = sftp.file(tail)
             ak.chmod(chmod)
