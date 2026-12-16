@@ -273,6 +273,23 @@ class BaseConnectionClassTestCase(unittest.TestCase):
                 "http://proxy.example.com:3128",
             )
 
+            # The same applies to prepared requests, which storage drivers use
+            # for downloads and uploads.
+            conn = LibcloudConnection(host="internal.example.com", port=443)
+            conn.set_http_proxy("http://proxy.example.com:3128")
+            conn.prepared_request("GET", "/path")
+
+            self.assertIsNone(select_proxy(captured["url"], captured["proxies"]))
+
+            conn = LibcloudConnection(host="other.example.com", port=443)
+            conn.set_http_proxy("http://proxy.example.com:3128")
+            conn.prepared_request("GET", "/path")
+
+            self.assertEqual(
+                select_proxy(captured["url"], captured["proxies"]),
+                "http://proxy.example.com:3128",
+            )
+
     def test_proxy_environment_variables_respected(self):
         """
         Test that proxy environment variables are respected by the underlying Requests library
