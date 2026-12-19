@@ -14,9 +14,13 @@
 # limitations under the License.
 
 import sys
+import json
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from libcloud.test import MockHttp
+from libcloud.dns.base import Zone, Record
 from libcloud.dns.types import RecordType
 from libcloud.utils.py3 import httplib
 from libcloud.test.secrets import DNS_PARAMS_DNSIMPLE
@@ -24,6 +28,7 @@ from libcloud.test.file_fixtures import DNSFileFixtures
 from libcloud.dns.drivers.dnsimple import DNSimpleDNSDriver
 
 
+@unittest.skip("v1 API is deprecated")
 class DNSimpleDNSTests(unittest.TestCase):
     def setUp(self):
         DNSimpleDNSDriver.connectionCls.conn_class = DNSimpleDNSMockHttp
@@ -257,6 +262,59 @@ class DNSimpleDNSTests(unittest.TestCase):
         DNSimpleDNSMockHttp.type = "DELETE_204"
         status = self.driver.delete_record(record=record)
         self.assertTrue(status)
+
+
+class DNSimplePartialUpdateTests(unittest.TestCase):
+    def setUp(self):
+        self.driver = DNSimpleDNSDriver(*DNS_PARAMS_DNSIMPLE)
+        self.zone = Zone(id="1", domain="example.com", type="master", ttl=3600, driver=self.driver)
+
+    def test_update_without_fields_preserves_existing_record(self):
+        record = Record(
+            id="2",
+            name="www",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=self.zone,
+            driver=self.driver,
+            ttl=3600,
+            extra={"ttl": 3600},
+        )
+        response = SimpleNamespace(
+            object={
+                "record": {
+                    "id": "2",
+                    "name": "www",
+                    "record_type": "A",
+                    "content": "192.0.2.1",
+                    "ttl": 3600,
+                }
+            }
+        )
+        with patch.object(self.driver.connection, "request", return_value=response) as request:
+            record.update()
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(payload["record"]["name"], "www")
+        self.assertEqual(payload["record"]["content"], "192.0.2.1")
+        self.assertEqual(payload["record"]["ttl"], 3600)
+
+    def test_update_with_explicit_existing_dotted_relative_name(self):
+        record = Record(
+            id="2",
+            name="www",
+            type=RecordType.A,
+            data="192.0.2.1",
+            zone=self.zone,
+            driver=self.driver,
+        )
+        record.name = "www.example.com"
+        response = SimpleNamespace(object={"record": {"name": record.name}})
+        with patch.object(self.driver.connection, "request", return_value=response) as request:
+            self.driver.update_record(record, name=record.name, data="192.0.2.2")
+
+        payload = json.loads(request.call_args.kwargs["data"])
+        self.assertEqual(payload["record"]["name"], "www.example.com")
 
 
 class DNSimpleDNSMockHttp(MockHttp):

@@ -184,7 +184,9 @@ class NFSNDNSDriver(DNSDriver):
         ttl = int(item["ttl"])
         return Record(
             id=None,
-            name=item["name"],
+            name=(
+                "" if item["name"] in (None, "", "@") else zone._hostname_from_prefix(item["name"])
+            ),
             data=item["data"],
             type=item["type"],
             zone=zone,

@@ -120,7 +120,9 @@ def parse_date(datestring, default_timezone=UTC, allow_empty=False):
 
         raise ValueError("datestring must be valid date string and not None")
 
-    m = ISO8601_REGEX.match(datestring)
+    # Optional groups permit partial ISO 8601 dates, but the entire input
+    # must still match the supported grammar.
+    m = ISO8601_REGEX.fullmatch(datestring)
     if not m:
         raise ParseError("Unable to parse date string %r" % datestring)
     groups = m.groupdict()

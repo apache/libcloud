@@ -163,12 +163,15 @@ class NsOneDNSDriver(DNSDriver):
         :param zone_id: The id of the zone where to search for
         the record (e.g. example.com)
         :type zone_id: ``str``
-        :param record_id: The type of record to search for
-        (e.g. A, AAA, MX etc)
+        :param record_id: The record type joined with the record
+        name by a colon, if non-empty (e.g. A, AAAA:www, MX:mail, etc)
 
         :return: :class:`Record`
         """
-        action = "/v1/zones/{}/{}/{}".format(zone_id, zone_id, record_id)
+        zone = self.get_zone(zone_id=zone_id)
+        parts = self.from_default_id(zone, record_id, preserve_zone_suffix=True)
+        rdomain = zone._hostname_from_prefix(parts.name)
+        action = f"/v1/zones/{zone.domain}/{rdomain}/{parts.type}"
         try:
             response = self.connection.request(action=action, method="GET")
         except NsOneException as e:
@@ -176,8 +179,13 @@ class NsOneDNSDriver(DNSDriver):
                 raise RecordDoesNotExistError(value=e.message, driver=self, record_id=record_id)
             else:
                 raise e
-        zone = self.get_zone(zone_id=zone_id)
         record = self._to_record(item=response.parse_body(), zone=zone)
+
+        expected_type = self._string_to_record_type(parts.type)
+        if record.name != parts.name or record.type != expected_type:
+            raise RecordDoesNotExistError(
+                value="record not found", driver=self, record_id=record_id
+            )
 
         return record
 
@@ -188,7 +196,7 @@ class NsOneDNSDriver(DNSDriver):
 
         :return: Boolean
         """
-        action = "/v1/zones/{}/{}/{}".format(record.zone.domain, record.name, record.type)
+        action = "/v1/zones/{}/{}/{}".format(record.zone.domain, record.hostname, record.type)
         try:
             response = self.connection.request(action=action, method="DELETE")
         except NsOneException as e:
@@ -213,7 +221,7 @@ class NsOneDNSDriver(DNSDriver):
         :type extra: ``dict``
         :return: :class:`Record`
         """
-        record_name = "{}.{}".format(name, zone.domain) if name != "" else zone.domain  # noqa
+        record_name = zone.hostname(name)
 
         action = "/v1/zones/{}/{}/{}".format(zone.domain, record_name, type)
         if type == RecordType.MX:
@@ -241,7 +249,7 @@ class NsOneDNSDriver(DNSDriver):
 
         return record
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         :param record: Record to update
         :type record: :class:`Record`
@@ -256,14 +264,26 @@ class NsOneDNSDriver(DNSDriver):
         :return: :class:`Record`
         """
         zone = record.zone
+        existing_name = name is None or name == record.name
+        name = record.name if name is None else name
+        type = record.type if type is None else type
+        data_omitted = data is None
+        data = record.data if data_omitted else data
+        hostname = record.hostname if existing_name else zone.hostname(name)
         action = "/v1/zones/{}/{}/{}".format(
             zone.domain,
-            "{}.{}".format(name, zone.domain),
+            hostname,
             type,
         )
-        raw_data = {"answers": [{"answer": [data]}]}
+        answers = data if isinstance(data, list) else [data]
+        raw_data = {"answers": [{"answer": answers}]}
         if extra is not None and extra.get("answers"):
-            raw_data["answers"] = extra.get("answers")
+            raw_data["answers"] = extra["answers"]
+        elif data_omitted and record.extra.get("answers") is not None:
+            # Preserve all NS1 answer objects when performing a partial update.
+            raw_data["answers"] = record.extra["answers"]
+        if extra is not None and extra.get("ttl") is not None:
+            raw_data["ttl"] = extra["ttl"]
         post_data = json.dumps(raw_data)
         try:
             response = self.connection.request(action=action, data=post_data, method="POST")
@@ -300,9 +320,10 @@ class NsOneDNSDriver(DNSDriver):
             if key not in common_attr:
                 extra[key] = item.get(key)
 
+        zdomain = item["zone"]
         zone = Zone(
-            domain=item["zone"],
-            id=item["id"],
+            domain=zdomain,
+            id=zdomain,
             type=item.get("type"),
             extra=extra,
             ttl=extra.get("ttl"),
@@ -326,12 +347,15 @@ class NsOneDNSDriver(DNSDriver):
                 extra[key] = item.get(key)
         if item.get("answers") is not None:
             data = item.get("answers")[0]["answer"]
+            extra["answers"] = item["answers"]
         else:
             data = item.get("short_answers")
+        rdomain = item["domain"]
+        rtype = item["type"]
         record = Record(
-            id=item["id"],
-            name=item["domain"],
-            type=item["type"],
+            id=self.to_default_id(zone, rdomain, rtype),
+            name=rdomain,
+            type=rtype,
             data=data,
             zone=zone,
             driver=self,

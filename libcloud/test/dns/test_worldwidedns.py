@@ -28,6 +28,7 @@ class WorldWideDNSTests(unittest.TestCase):
     def setUp(self):
         WorldWideDNSDriver.connectionCls.conn_class = WorldWideDNSMockHttp
         WorldWideDNSMockHttp.type = None
+        WorldWideDNSMockHttp.history.clear()
         self.driver = WorldWideDNSDriver(*DNS_PARAMS_WORLDWIDEDNS)
 
     def assertHasKeys(self, dictionary, keys):
@@ -44,8 +45,17 @@ class WorldWideDNSTests(unittest.TestCase):
         self.assertTrue(RecordType.SRV in record_types)
         self.assertTrue(RecordType.NS in record_types)
 
+    def test_reseller_id_is_applied_by_connection_to_every_request(self):
+        driver = WorldWideDNSDriver(*DNS_PARAMS_WORLDWIDEDNS, reseller_id="reseller-123")
+        self.assertEqual(driver.connection.add_default_params({})["ID"], "reseller-123")
+
     def test_list_zones_success(self):
         zones = self.driver.list_zones()
+
+        sent = WorldWideDNSMockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api_dns_list_domain.asp")
+
         self.assertEqual(len(zones), 1)
 
         zone = zones[0]
@@ -76,6 +86,12 @@ class WorldWideDNSTests(unittest.TestCase):
     def test_list_records_success(self):
         zone = self.driver.list_zones()[0]
         records = self.driver.list_records(zone=zone)
+
+        sent = WorldWideDNSMockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api_dns_list_domain.asp")
+        self.assertIn("niteowebsponsoredthisone.com", sent.query["DOMAIN"])
+
         self.assertEqual(len(records), 3)
 
         www = records[0]
@@ -97,6 +113,12 @@ class WorldWideDNSTests(unittest.TestCase):
 
     def test_get_zone_success(self):
         zone = self.driver.get_zone(zone_id="niteowebsponsoredthisone.com")
+
+        sent = WorldWideDNSMockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api_dns_list_domain.asp")
+        self.assertIn("niteowebsponsoredthisone.com", sent.query["DOMAIN"])
+
         self.assertEqual(zone.id, "niteowebsponsoredthisone.com")
         self.assertEqual(zone.type, "master")
         self.assertEqual(zone.domain, "niteowebsponsoredthisone.com")
@@ -156,6 +178,17 @@ class WorldWideDNSTests(unittest.TestCase):
 
     def test_create_zone_success(self):
         zone = self.driver.create_zone(domain="niteowebsponsoredthisone.com", type="master")
+
+        # [0] /api_dns_new_domain.asp
+        # [1] /api_dns_list.asp
+        # [2] /api_dns_list_domain.asp
+        sent = WorldWideDNSMockHttp.history.pop(0)
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api_dns_new_domain.asp")
+        self.assertIn("niteowebsponsoredthisone.com", sent.query["DOMAIN"])
+        self.assertIn("1", sent.query["DYN"])
+        self.assertIn("0", sent.query["TYPE"])
+
         self.assertEqual(zone.id, "niteowebsponsoredthisone.com")
         self.assertEqual(zone.domain, "niteowebsponsoredthisone.com")
         self.assertEqual(zone.ttl, "43200")
@@ -173,6 +206,8 @@ class WorldWideDNSTests(unittest.TestCase):
 
     def test_update_zone_success(self):
         zone = self.driver.list_zones()[0]
+        WorldWideDNSMockHttp.history.clear()
+
         WorldWideDNSMockHttp.type = "UPDATE_ZONE"
         updated_zone = self.driver.update_zone(
             zone=zone,
@@ -180,6 +215,14 @@ class WorldWideDNSTests(unittest.TestCase):
             ttl=3800,
             extra={"HOSTMASTER": "mail.niteowebsponsoredthisone.com"},
         )  # noqa
+
+        sent = WorldWideDNSMockHttp.history.pop(0)
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api_dns_modify.asp")
+        self.assertNotIn("ID", sent.query)
+        self.assertIn("niteowebsponsoredthisone.com", sent.query["DOMAIN"])
+        self.assertIn("3800", sent.query["TTL"])
+        self.assertIn("mail.niteowebsponsoredthisone.com", sent.query["HOSTMASTER"])
 
         self.assertEqual(zone.extra["HOSTMASTER"], "hostmaster.niteowebsponsoredthisone.com")
 
@@ -204,6 +247,8 @@ class WorldWideDNSTests(unittest.TestCase):
 
     def test_create_record_success(self):
         zone = self.driver.list_zones()[0]
+        WorldWideDNSMockHttp.history.clear()
+
         WorldWideDNSMockHttp.type = "CREATE_RECORD"
         record = self.driver.create_record(
             name="domain4",
@@ -212,6 +257,18 @@ class WorldWideDNSTests(unittest.TestCase):
             data="0.0.0.4",
             extra={"entry": 4},
         )
+
+        # [0] /api_dns_modify.asp
+        # [1] /api_dns_list_domain.asp
+        sent = WorldWideDNSMockHttp.history.pop(0)
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api_dns_modify.asp")
+        self.assertNotIn("ID", sent.query)
+        self.assertIn("niteowebsponsoredthisone.com", sent.query["DOMAIN"])
+        self.assertIn("domain4", sent.query["S4"])
+        self.assertIn("A", sent.query["T4"])
+        self.assertIn("0.0.0.4", sent.query["D4"])
+        self.assertIn("43200", sent.query["TTL"])
 
         self.assertEqual(record.id, "4")
         self.assertEqual(record.name, "domain4")
@@ -279,6 +336,8 @@ class WorldWideDNSTests(unittest.TestCase):
     def test_update_record_success(self):
         zone = self.driver.list_zones()[0]
         record = self.driver.get_record(zone.id, "1")
+        WorldWideDNSMockHttp.history.clear()
+
         WorldWideDNSMockHttp.type = "UPDATE_RECORD"
         record = self.driver.update_record(
             record=record,
@@ -288,6 +347,18 @@ class WorldWideDNSTests(unittest.TestCase):
             extra={"entry": 1},
         )
 
+        # [0] /api_dns_modify.asp
+        # [1] /api_dns_list_domain.asp
+        sent = WorldWideDNSMockHttp.history.pop(0)
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api_dns_modify.asp")
+        self.assertNotIn("ID", sent.query)
+        self.assertIn("niteowebsponsoredthisone.com", sent.query["DOMAIN"])
+        self.assertIn("domain1", sent.query["S1"])
+        self.assertIn("A", sent.query["T1"])
+        self.assertIn("0.0.0.1", sent.query["D1"])
+        self.assertIn("43200", sent.query["TTL"])
+
         self.assertEqual(record.id, "1")
         self.assertEqual(record.name, "domain1")
         self.assertNotEqual(record.zone.extra.get("S1"), zone.extra.get("S1"))
@@ -295,9 +366,40 @@ class WorldWideDNSTests(unittest.TestCase):
         self.assertEqual(record.type, RecordType.A)
         self.assertEqual(record.data, "0.0.0.1")
 
+    def test_update_record_data_only_preserves_name_and_type(self):
+        zone = self.driver.list_zones()[0]
+        record = self.driver.get_record(zone.id, "1")
+        WorldWideDNSMockHttp.history.clear()
+        WorldWideDNSMockHttp.type = "UPDATE_RECORD"
+
+        record.update(data="0.0.0.2")
+
+        request = WorldWideDNSMockHttp.history[0]
+        self.assertIn("www", request.query["S1"])
+        self.assertIn("A", request.query["T1"])
+        self.assertIn("0.0.0.2", request.query["D1"])
+
+    def test_update_record_preserves_explicit_dotted_relative_name(self):
+        zone = self.driver.list_zones()[0]
+        record = self.driver.get_record(zone.id, "1")
+        record.name = "www.niteowebsponsoredthisone.com"
+        WorldWideDNSMockHttp.history.clear()
+        WorldWideDNSMockHttp.type = "UPDATE_RECORD"
+
+        self.driver.update_record(record, name=record.name, type=record.type, data="0.0.0.2")
+
+        request = WorldWideDNSMockHttp.history[0]
+        self.assertIn("www.niteowebsponsoredthisone.com", request.query["S1"])
+
     def test_delete_zone_success(self):
         zone = self.driver.list_zones()[0]
         status = self.driver.delete_zone(zone=zone)
+
+        sent = WorldWideDNSMockHttp.history.pop()
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api_dns_delete_domain.asp")
+        self.assertIn("niteowebsponsoredthisone.com", sent.query["DOMAIN"])
+
         self.assertTrue(status)
 
     def test_delete_zone_does_not_exist(self):
@@ -315,10 +417,25 @@ class WorldWideDNSTests(unittest.TestCase):
     def test_delete_record_success(self):
         zone = self.driver.list_zones()[0]
         records = self.driver.list_records(zone=zone)
+        WorldWideDNSMockHttp.history.clear()
+
         self.assertEqual(len(records), 3)
         record = records[1]
+
         WorldWideDNSMockHttp.type = "DELETE_RECORD"
         status = self.driver.delete_record(record=record)
+
+        # [0] /api_dns_modify.asp
+        # [1] /api_dns_list.asp
+        # [2] /api_dns_list_domain.asp
+        sent = WorldWideDNSMockHttp.history.pop(0)
+        self.assertEqual(sent.method, "GET")
+        self.assertEqual(sent.url, "/api_dns_modify.asp")
+        self.assertIn("niteowebsponsoredthisone.com", sent.query["DOMAIN"])
+        self.assertIn("www", sent.query["S1"])
+        self.assertIn("NONE", sent.query["T2"])
+        self.assertIn("@", sent.query["S3"])
+
         self.assertTrue(status)
         zone = self.driver.list_zones()[0]
         records = self.driver.list_records(zone=zone)
@@ -327,6 +444,7 @@ class WorldWideDNSTests(unittest.TestCase):
 
 class WorldWideDNSMockHttp(MockHttp):
     fixtures = DNSFileFixtures("worldwidedns")
+    keep_history = True
 
     def _api_dns_list_asp(self, method, url, body, headers):
         body = self.fixtures.load("api_dns_list")

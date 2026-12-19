@@ -161,7 +161,12 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
 
         :rtype: :class:`Record`
         """
-        params = {"type": self.RECORD_TYPE_MAP[type], "name": name, "data": data}
+        record_name = zone.prefix(name)
+        params = {
+            "type": self.RECORD_TYPE_MAP[type],
+            "name": "@" if record_name == "" else record_name,
+            "data": data,
+        }
         if extra:
             try:
                 params["priority"] = extra["priority"]
@@ -183,16 +188,7 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
             "/v2/domains/%s/records" % zone.id, data=json.dumps(params), method="POST"
         )
 
-        return Record(
-            id=res.object["domain_record"]["id"],
-            name=res.object["domain_record"]["name"],
-            type=type,
-            data=data,
-            zone=zone,
-            ttl=res.object["domain_record"].get("ttl", None),
-            driver=self,
-            extra=extra,
-        )
+        return self._to_record(res.object["domain_record"], zone)
 
     def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
@@ -218,9 +214,12 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
 
         :rtype: :class:`Record`
         """
-        params = {"type": record.type, "name": record.name, "data": data}
-        if data is None:
-            params["data"] = record.data
+        updated_data = record.data if data is None else data
+        params = {
+            "type": record.type,
+            "name": "@" if record.name == "" else record.name,
+            "data": updated_data,
+        }
         if extra:
             try:
                 params["priority"] = extra["priority"]
@@ -244,16 +243,11 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
             method="PUT",
         )
 
-        return Record(
-            id=res.object["domain_record"]["id"],
-            name=res.object["domain_record"]["name"],
-            type=record.type,
-            data=data,
-            zone=record.zone,
-            ttl=res.object["domain_record"].get("ttl", None),
-            driver=self,
-            extra=extra,
-        )
+        updated_record = self._to_record(res.object["domain_record"], record.zone)
+        updated_record.data = updated_data
+        if extra is None:
+            updated_record.extra = record.extra
+        return updated_record
 
     def delete_zone(self, zone):
         """
@@ -296,9 +290,16 @@ class DigitalOceanDNSDriver(DigitalOcean_v2_BaseDriver, DNSDriver):
             "priority": data["priority"],
             "weight": data["weight"],
         }
+        record_name = data["name"]
+        if record_name == "@":
+            record_name = ""
+        elif zone is not None:
+            # The API returns zone-relative names. Compose before model
+            # normalization so a relative name ending in the zone stays intact.
+            record_name = zone._hostname_from_prefix(record_name)
         return Record(
             id=data["id"],
-            name=data["name"],
+            name=record_name,
             type=self._string_to_record_type(data["type"]),
             data=data["data"],
             zone=zone,

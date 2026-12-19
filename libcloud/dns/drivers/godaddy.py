@@ -204,6 +204,7 @@ class GoDaddyDNSDriver(DNSDriver):
 
         :rtype: :class:`Record`
         """
+        name = zone.prefix(name)
         new_record = self._format_record(name, type, data, extra)
         self.connection.request(
             "/v1/domains/%s/records" % (zone.domain),
@@ -213,7 +214,7 @@ class GoDaddyDNSDriver(DNSDriver):
         id = self._get_id_of_record(name, type)
         return Record(
             id=id,
-            name=name,
+            name=zone._hostname_from_prefix(name) if name else name,
             type=type,
             data=data,
             zone=zone,
@@ -222,7 +223,15 @@ class GoDaddyDNSDriver(DNSDriver):
             extra=extra,
         )
 
-    def update_record(self, record, name, type, data, extra=None):
+    @staticmethod
+    def _same_record_value(left, right):
+        if left.data != right.data:
+            return False
+        if right.type == RecordType.MX:
+            return (left.extra or {}).get("priority") == (right.extra or {}).get("priority")
+        return True
+
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -246,22 +255,80 @@ class GoDaddyDNSDriver(DNSDriver):
 
         :rtype: :class:`Record`
         """
-        new_record = self._format_record(name, type, data, extra)
-        self.connection.request(
-            "/v1/domains/{}/records/{}/{}".format(record.zone.domain, record.type, record.name),
-            method="PUT",
-            data=json.dumps([new_record]),
-        )
+        if name is None or name == record.name:
+            name = record.name
+        else:
+            name = record.zone.prefix(name)
+        type = record.type if type is None else type
+        data = record.data if data is None else data
+        effective_extra = dict(record.extra)
+        if record.ttl is not None:
+            effective_extra.setdefault("ttl", record.ttl)
+        effective_extra.update(extra or {})
+        new_record = self._format_record(name, type, data, effective_extra)
+        current_records = self.list_records(record.zone)
+        old_rrset = [
+            item
+            for item in current_records
+            if item.name == record.name and item.type == record.type
+        ]
+        same_rrset = name == record.name and type == record.type
+        if same_rrset:
+            payload = []
+            replaced = False
+            for item in old_rrset:
+                if not replaced and self._same_record_value(item, record):
+                    payload.append(new_record)
+                    replaced = True
+                else:
+                    item_extra = dict(item.extra or {})
+                    if item.ttl is not None:
+                        item_extra.setdefault("ttl", item.ttl)
+                    payload.append(self._format_record(item.name, item.type, item.data, item_extra))
+            if not replaced:
+                payload.append(new_record)
+            self.connection.request(
+                "/v1/domains/{}/records/{}/{}".format(
+                    record.zone.domain, record.type, record.name or "@"
+                ),
+                method="PUT",
+                data=json.dumps(payload),
+            )
+        else:
+            remaining = list(old_rrset)
+            for index, item in enumerate(remaining):
+                if self._same_record_value(item, record):
+                    del remaining[index]
+                    break
+            old_payload = []
+            for item in remaining:
+                item_extra = dict(item.extra or {})
+                if item.ttl is not None:
+                    item_extra.setdefault("ttl", item.ttl)
+                old_payload.append(self._format_record(item.name, item.type, item.data, item_extra))
+            self.connection.request(
+                "/v1/domains/{}/records".format(record.zone.domain),
+                method="PATCH",
+                data=json.dumps([new_record]),
+            )
+            if old_rrset:
+                self.connection.request(
+                    "/v1/domains/{}/records/{}/{}".format(
+                        record.zone.domain, record.type, record.name or "@"
+                    ),
+                    method="PUT",
+                    data=json.dumps(old_payload),
+                )
         id = self._get_id_of_record(name, type)
         return Record(
             id=id,
-            name=name,
+            name=record.zone._hostname_from_prefix(name) if name else name,
             type=type,
             data=data,
             zone=record.zone,
             driver=self,
             ttl=new_record["ttl"],
-            extra=extra,
+            extra=effective_extra,
         )
 
     def get_record(self, zone_id, record_id):
@@ -411,13 +478,15 @@ class GoDaddyDNSDriver(DNSDriver):
     def _format_record(self, name, type, data, extra):
         if extra is None:
             extra = {}
+        if name in (None, ""):
+            name = "@"
         new_record = {}
         if type == RecordType.SRV:
             new_record = {
                 "type": type,
                 "name": name,
                 "data": data,
-                "priority": 1,
+                "priority": extra.get("priority", 1),
                 "ttl": extra.get("ttl", 5),
                 "service": extra.get("service", ""),
                 "protocol": extra.get("protocol", ""),
@@ -432,7 +501,7 @@ class GoDaddyDNSDriver(DNSDriver):
                 "ttl": extra.get("ttl", 5),
             }
         if type == RecordType.MX:
-            new_record["priority"] = 1
+            new_record["priority"] = extra.get("priority", 1)
         return new_record
 
     def _to_zones(self, items):
@@ -465,6 +534,18 @@ class GoDaddyDNSDriver(DNSDriver):
         type = self._string_to_record_type(item["type"])
         name = item["name"]
         id = self._get_id_of_record(name, type)
+        if name == "@":
+            name = ""
+        elif name:
+            # GoDaddy returns owner names relative to the zone. Expand them
+            # before Record normalizes the FQDN, so a relative name equal to
+            # or ending in the zone domain is not mistaken for an FQDN.
+            name = zone._hostname_from_prefix(name)
+        extra = {
+            key: item[key]
+            for key in ("priority", "service", "protocol", "port", "weight")
+            if key in item
+        }
         record = Record(
             id=id,
             name=name,
@@ -473,6 +554,7 @@ class GoDaddyDNSDriver(DNSDriver):
             zone=zone,
             driver=self,
             ttl=ttl,
+            extra=extra,
         )
         return record
 
@@ -486,6 +568,7 @@ class GoDaddyDNSDriver(DNSDriver):
         return GoDaddyTLD(name=item["name"], tld_type=item["type"])
 
     def _get_id_of_record(self, name, type):
+        name = "@" if name in (None, "") else name
         return "{}:{}".format(name, type)
 
     def _ex_connection_class_kwargs(self):

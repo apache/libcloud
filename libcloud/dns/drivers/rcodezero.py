@@ -15,7 +15,6 @@
 RcodeZero DNS Driver
 """
 
-import re
 import json
 import hashlib
 
@@ -31,6 +30,8 @@ API_HOST = "my.rcodezero.at"
 __all__ = [
     "RcodeZeroDNSDriver",
 ]
+
+# FIXME: v1 API is deprecated. The default v2 API remains supported.
 
 
 class RcodeZeroResponse(JsonResponse):
@@ -132,9 +133,8 @@ class RcodeZeroDNSDriver(DNSDriver):
         :param    port: Port used for connections.
         :type     port: ``int``
 
-        :param    api_version: Specifies the API version to use.
-                               ``v1`` is currently the only valid
-                               option (and default)
+        :param    api_version: API version to use. Defaults to ``v2``.
+                               The ``v1`` API is deprecated.
         :type     api_version: ``str``
 
         :return: ``None``
@@ -219,7 +219,7 @@ class RcodeZeroDNSDriver(DNSDriver):
             raise ValueError(msg)
         payload = {"domain": domain.lower(), "type": type.lower()}
         payload.update(extra)
-        zone_id = domain + "."
+        zone_id = Zone.rooted(domain)
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="POST")
         except BaseHTTPError as e:
@@ -411,7 +411,7 @@ class RcodeZeroDNSDriver(DNSDriver):
 
         return self._to_zones(response.object["data"])
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -433,11 +433,19 @@ class RcodeZeroDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
 
+        if name is not None and name != record.name:
+            # Normalize an explicitly supplied name (relative or fully
+            # qualified) to a zone-relative name before sending it.
+            name = record.zone.prefix(name)
+        name = record.name if name is None else name
+        type = record.type if type is None else type
+        data = record.data if data is None else data
+        effective_extra = dict(record.extra or {})
+        effective_extra.update(extra or {})
+        extra = effective_extra
         action = "{}/zones/{}/rrsets".format(self.api_root, record.zone.id)
 
-        payload = self._to_patchrequest(
-            record.zone.id, record, name, type, data, record.extra, "update"
-        )
+        payload = self._to_patchrequest(record.zone.id, record, name, type, data, extra, "update")
 
         try:
             self.connection.request(action=action, data=json.dumps(payload), method="PATCH")
@@ -456,7 +464,7 @@ class RcodeZeroDNSDriver(DNSDriver):
 
         return Record(
             id=hashlib.md5(str(name + " " + data).encode("utf-8")).hexdigest(),  # nosec
-            name=name,
+            name=record.zone._hostname_from_prefix(name) if name else name,
             data=data,
             type=type,
             zone=record.zone,
@@ -509,14 +517,15 @@ class RcodeZeroDNSDriver(DNSDriver):
             for record in item["records"]:
                 extra = {}
                 extra["disabled"] = record["disabled"]
-                # strip domain and trailing dot from recordname
-                recordname = re.sub("." + zone.id + "$", "", item["name"][:-1])
+                # Normalize the provider's rooted owner name to build the ID.
+                # Pass the original name to Record, which normalizes it once.
+                recordname = zone.prefix(item["name"])
                 records.append(
                     Record(
                         id=hashlib.md5(  # nosec
                             str(recordname + " " + record["content"]).encode("utf-8")
                         ).hexdigest(),
-                        name=recordname,
+                        name=item["name"],
                         data=record["content"],
                         type=item["type"],
                         zone=zone,
@@ -532,15 +541,19 @@ class RcodeZeroDNSDriver(DNSDriver):
     # record
     def _to_patchrequest(self, zone, record, name, type, data, extra, action):
         rrset = {}
+        name = "" if name is None else name
 
         cur_records = self.list_records(
-            Zone(id=zone, domain=None, type=None, ttl=None, driver=self)
+            Zone(id=zone, domain=zone, type=None, ttl=None, driver=self)
         )
 
-        if name != "":
-            rrset["name"] = name + "." + zone + "."
+        zone_domain = Zone.unrooted(zone)
+        if zone_domain == ".":
+            rrset["name"] = Zone.rooted(name or "")
+        elif name:
+            rrset["name"] = Zone.rooted("{}.{}".format(name, zone_domain))
         else:
-            rrset["name"] = zone + "."
+            rrset["name"] = Zone.rooted(zone_domain)
 
         rrset["type"] = type
         rrset["changetype"] = action

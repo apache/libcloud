@@ -16,6 +16,8 @@
 DNSimple DNS Driver
 """
 
+# FIXME: v1 API was deprecated on May 31, 2018
+
 __all__ = ["DNSimpleDNSDriver"]
 
 try:
@@ -170,7 +172,7 @@ class DNSimpleDNSDriver(DNSDriver):
         record = self._to_record(response.object, zone=zone)
         return record
 
-    def update_record(self, record, name, type, data, extra=None):
+    def update_record(self, record, name=None, type=None, data=None, extra=None):
         """
         Update an existing record.
 
@@ -195,9 +197,16 @@ class DNSimpleDNSDriver(DNSDriver):
         :rtype: :class:`Record`
         """
         zone = record.zone
+        name = record.name if name is None or name == record.name else zone.prefix(name)
+        data = record.data if data is None else data
         r_json = {"name": name, "content": data}
-        if extra is not None:
-            r_json.update(extra)
+        effective_extra = {
+            key: value for key, value in record.extra.items() if key in ("ttl", "priority")
+        }
+        if record.ttl is not None:
+            effective_extra.setdefault("ttl", record.ttl)
+        effective_extra.update(extra or {})
+        r_json.update(effective_extra)
         r_data = json.dumps({"record": r_json})
         response = self.connection.request(
             "/v1/domains/{}/records/{}".format(zone.id, record.id),

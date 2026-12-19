@@ -56,6 +56,15 @@ class VultrTests(unittest.TestCase):
     def test_correct_class_is_used(self):
         self.assertIsInstance(self.driver, VultrDNSDriverV1)
 
+    def test_list_records_preserves_dotted_relative_owner(self):
+        zone = Zone(
+            id="example.com", type="master", ttl=300, domain="example.com", driver=self.driver
+        )
+        item = {"type": "A", "name": "example.com", "data": "192.0.2.1", "RECORDID": 7}
+        record = self.driver._to_record(item, zone)
+        self.assertEqual(record.name, "example.com")
+        self.assertEqual(record.hostname, "example.com.example.com")
+
     def test_list_zones_empty(self):
         VultrMockHttp.type = "EMPTY_ZONES_LIST"
         zones = self.driver.list_zones()

@@ -229,6 +229,32 @@ Storage
 DNS
 ~~~
 
+- [DNS] Normalize zone and record names consistently across drivers. ``Record.name``
+  is now relative to its zone, while ``Record.hostname`` and ``Record.fqdn`` expose
+  the complete hostname without and with a trailing dot, respectively. DNS drivers
+  accept apex and fully qualified names consistently, with request tests covering
+  the names sent to providers. This changes the public ``Zone.domain`` and
+  ``Record.name`` representation to unrooted zones and zone-relative record names;
+  callers relying on rooted ``Zone.domain`` or absolute ``Record.name`` values
+  must use ``Zone.rooted()``, ``Record.hostname`` or ``Record.fqdn`` instead.
+  Apex names are now represented by the empty string rather than provider markers
+  such as ``@``. Generated and provider-specific record identifiers may change
+  when names are normalized; callers should treat ``Record.id`` as opaque and
+  obtain it from the driver instead of constructing or persisting assumptions
+  about its format. Partial updates to multi-value RRsets retain sibling values
+  and existing per-record attributes rather than replacing the complete set with
+  only the changed value. The unsupported Zerigo DNS driver has been removed.
+  Use of RcodeZero API v1 is deprecated. The driver defaults to API v2, which
+  remains supported; explicitly select ``api_version="v1"`` only for legacy
+  deployments while it remains available. The DNSimple driver is also
+  deprecated; it only implements API v1, which DNSimple permanently shut down
+  on May 31, 2018. The driver remains available under the deprecated providers
+  for compatibility, but it cannot successfully communicate with the service.
+  Migrate to a supported DNS driver.
+  (GITHUB-2065)
+
+  [Aaron Sierra - @aaron-sierra, Miguel Caballer - @micafer]
+
 - [Route53] Fix ``delete_record`` failing with ``RecordDoesNotExistError`` for
   records which are part of a multi value record set (e.g. MX). Route53 only
   accepts a DELETE changeset which lists every value in the record set, so the
