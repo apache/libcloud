@@ -163,7 +163,7 @@ Storage
   such as ``data1`` and ``data_1``. The ``x-ms-*`` headers in the string to sign
   are now ordered the way the service orders them (``_`` before digits, and
   hyphens only breaking ties) instead of by code point.
-  (#XXXX)
+  (#2271)
   [Akshay Ram - @ar-ramchandra]
 
 - [Local Storage] Skip objects outside the requested prefix before reading their
