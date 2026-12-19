@@ -57,6 +57,25 @@ except ImportError:
 # How long before the token expires
 EXPIRATION_SECONDS = 15 * 60
 
+# Query parameters which signature v2 signs as part of the resource, see
+# https://docs.aws.amazon.com/AmazonS3/latest/userguide/RESTAuthentication.html
+SIGNED_SUBRESOURCES = (
+    "acl",
+    "lifecycle",
+    "location",
+    "logging",
+    "notification",
+    "partNumber",
+    "policy",
+    "requestPayment",
+    "uploadId",
+    "uploads",
+    "versionId",
+    "versioning",
+    "versions",
+    "website",
+)
+
 S3_US_STANDARD_HOST = "s3.amazonaws.com"
 S3_US_EAST2_HOST = "s3-us-east-2.amazonaws.com"
 S3_US_WEST_HOST = "s3-us-west-1.amazonaws.com"
@@ -205,6 +224,13 @@ class BaseS3Connection(ConnectionUserAndKey):
         for key, value in sorted(vendor_headers.items()):
             buf.append("{}:{}".format(key, value))
         header_string = "\n".join(buf)
+
+        subresources = []
+        for key, value in sorted(params.items()):
+            if key in SIGNED_SUBRESOURCES:
+                subresources.append(key if value == "" else "{}={}".format(key, value))
+        if subresources:
+            path = "{}?{}".format(path, "&".join(subresources))
 
         values_to_sign = []
         for value in [string_to_sign, header_string, path]:
