@@ -36,6 +36,28 @@ from libcloud.common.azure_arm import AzureAuthJsonResponse, publicEnvironments
 # The time format for headers in Azure requests
 AZURE_TIME_FORMAT = "%a, %d %b %Y %H:%M:%S GMT"
 
+# Ranks of the characters in x-ms-* header names (metadata names are C# identifiers) in the
+# order Azure Storage compares them: "_" before digits, digits before letters, and letters
+# without regard to case.
+_HEADER_CHAR_RANKS = {"_": 0}
+_HEADER_CHAR_RANKS.update({str(digit): 1 + digit for digit in range(10)})
+_HEADER_CHAR_RANKS.update({chr(ord("a") + i): 11 + i for i in range(26)})
+
+
+def _canonical_header_sort_key(name):
+    """
+    Sort key that orders x-ms-* header names as Azure Storage does when it checks a
+    Shared Key signature, which is not Python's code point order. Hyphens are skipped
+    at first and only break ties: at the first position where one name has a hyphen and
+    the other does not, the one without it sorts first. For example,
+    x-ms-meta-data_1 sorts before x-ms-meta-data1.
+    """
+    name = name.lower()
+    primary = tuple(_HEADER_CHAR_RANKS.get(char, 37 + ord(char)) for char in name if char != "-")
+    hyphens = tuple(char == "-" for char in name)
+
+    return primary, hyphens
+
 
 class AzureRedirectException(Exception):
     def __init__(self, response):
@@ -285,8 +307,9 @@ class AzureConnection(ConnectionUserAndKey):
         values_to_sign = [method] + special_header_values
         # string_to_sign = '\n'.join([method] + special_header_values)
 
-        # The x-ms-* headers have to be in lower case and sorted
-        xms_header_values.sort()
+        # The x-ms-* headers have to be in lower case and sorted the way the
+        # service sorts them (see _canonical_header_sort_key)
+        xms_header_values.sort(key=lambda header: _canonical_header_sort_key(header[0]))
 
         for header, value in xms_header_values:
             values_to_sign.append("{}:{}".format(header, value))

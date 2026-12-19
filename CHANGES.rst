@@ -158,6 +158,14 @@ Compute
 Storage
 ~~~~~~~
 
+- [Azure Blobs] Fix Shared Key requests failing with ``AuthorizationFailure``
+  when blob metadata names sort differently in Python than in Azure Storage,
+  such as ``data1`` and ``data_1``. The ``x-ms-*`` headers in the string to sign
+  are now ordered the way the service orders them (``_`` before digits, and
+  hyphens only breaking ties) instead of by code point.
+  (#2271)
+  [Akshay Ram - @ar-ramchandra]
+
 - [Local Storage] Skip objects outside the requested prefix before reading their
   filesystem metadata.
   (#2241)
