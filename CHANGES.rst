@@ -192,6 +192,7 @@ Storage
 - [Local Storage] Release the thread lock if IPC lock acquisition fails,
   allowing the same lock object to be reused after a timeout or error.
   (#2203)
+  [Zhe Chen - @zhechen-cs]
 
 - [Local Storage] Prevent source objects from being deleted when
   ``download_object`` is called with a destination that resolves
