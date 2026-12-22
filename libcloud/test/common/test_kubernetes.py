@@ -116,3 +116,9 @@ class KubernetesAuthTestCaseMixin:
 
         driver = self.driver_cls(host="https://example.com")
         self.assertEqual(driver.connection.host, "example.com")
+
+        driver = self.driver_cls(host="http://test.example.com")
+        self.assertEqual(driver.connection.host, "test.example.com")
+
+        driver = self.driver_cls(host="https://staging.example.com")
+        self.assertEqual(driver.connection.host, "staging.example.com")

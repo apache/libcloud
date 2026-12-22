@@ -46,6 +46,19 @@ class LXDContainerDriverTestCase(unittest.TestCase):
             driver.version = version
             self.drivers.append(driver)
 
+    def test_host_sanitization(self):
+        hosts = (
+            ("localhost", "localhost"),
+            ("http://localhost", "localhost"),
+            ("https://localhost", "localhost"),
+            ("https://staging.example.com", "staging.example.com"),
+            ("https://192.168.2.4/", "192.168.2.4"),
+        )
+        for host, expected in hosts:
+            with self.subTest(host=host):
+                driver = LXDContainerDriver(host=host)
+                self.assertEqual(driver.connection.host, expected)
+
     def test_ex_get_api_endpoints_trusted(self):
         for driver in self.drivers:
             api = driver.ex_get_api_endpoints()
