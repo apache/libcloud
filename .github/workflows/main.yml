@@ -206,13 +206,16 @@ jobs:
 
       - name: Install Python Dependencies
         run: |
-          uv sync --group ci --group build --no-dev
+          uv sync --group ci --group build --group publish --no-dev
           echo "${GITHUB_WORKSPACE}/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Build Release Artifact
         run: |
           pip list installed
           python -m build -vv
+
+      - name: Validate Release Artifacts
+        run: twine check dist/*.tar.gz dist/*.whl
 
       - name: Set Environment
         run: |

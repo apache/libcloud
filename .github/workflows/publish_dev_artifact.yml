@@ -35,7 +35,7 @@ jobs:
         run: printenv | sort
       - name: Install Dependencies
         run: |
-          uv sync --group build --group publish --no-dev
+          uv sync --group build --no-dev
           echo "${GITHUB_WORKSPACE}/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Create Dev Artifacts
@@ -46,9 +46,6 @@ jobs:
           # Ensure artifacts have been created
           ls -la dist | grep .tar.gz
           ls -la dist | grep .whl
-
-      - name: Validate Dev Artifacts
-        run: twine check dist/*.tar.gz dist/*.whl
 
       - name: Store dev artifacts - .tar.gz
         uses: actions/upload-artifact@v7
