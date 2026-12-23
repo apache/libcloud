@@ -449,3 +449,36 @@ jobs:
         run: |
           uv pip install requests
           python ./contrib/trigger_rtd_build.py
+
+  # Compatibility aliases for required status checks still configured as 3.12.
+  lint_checks_compat_312:
+    name: Run Various Lint and Other Checks (3.12)
+    runs-on: ubuntu-latest
+    needs: lint_checks
+    if: always()
+    steps:
+      - name: Mirror Python 3.14 lint result for the legacy required check
+        env:
+          LINT_RESULT: ${{ needs.lint_checks.result }}
+        run: |
+          if [[ "${LINT_RESULT}" != "success" ]]; then
+            echo "Lint compatibility check failed because lint_checks ended with: ${LINT_RESULT}"
+            exit 1
+          fi
+          echo "Current Python 3.14 lint check passed; satisfying the legacy required-check name."
+
+  docs_compat_312:
+    name: Build and upload Documentation (3.12)
+    runs-on: ubuntu-latest
+    needs: docs
+    if: always()
+    steps:
+      - name: Mirror Python 3.14 documentation result for the legacy required check
+        env:
+          DOCS_RESULT: ${{ needs.docs.result }}
+        run: |
+          if [[ "${DOCS_RESULT}" != "success" ]]; then
+            echo "Documentation compatibility check failed because docs ended with: ${DOCS_RESULT}"
+            exit 1
+          fi
+          echo "Current Python 3.14 documentation check passed; satisfying the legacy required-check name."
