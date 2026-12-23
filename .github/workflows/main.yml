@@ -37,6 +37,7 @@ jobs:
           - "3.12"
           - "3.13"
           - "3.14"
+          - "3.15"
           # cryptography is not compatible with older PyPy versions
           - "pypy-3.10"
         os:
@@ -87,7 +88,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -133,7 +134,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -175,7 +176,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -206,13 +207,16 @@ jobs:
 
       - name: Install Python Dependencies
         run: |
-          uv sync --group ci --group build --no-dev
+          uv sync --group ci --group build --group publish --no-dev
           echo "${GITHUB_WORKSPACE}/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Build Release Artifact
         run: |
           pip list installed
           python -m build -vv
+
+      - name: Validate Release Artifacts
+        run: twine check dist/*.tar.gz dist/*.whl
 
       - name: Set Environment
         run: |
@@ -233,7 +237,7 @@ jobs:
           tar -xzvf "${TARBALL_FILENAME}"
 
           cd "apache_libcloud-${VERSION}/"
-          tox -c tox.ini -epy3.12
+          tox -c tox.ini -epy3.14
 
       - name: Verify Wheel Release Artifact
         run: |
@@ -253,7 +257,7 @@ jobs:
           cp ../../tox.ini .
           cp ../../pyproject.toml .
           cp ../../libcloud/test/secrets.py-dist libcloud/test/secrets.py-dist
-          tox -c tox.ini -epy3.12
+          tox -c tox.ini -epy3.14
 
   build_test_docker_image:
     name: Build and Verify Docker Image
@@ -261,7 +265,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -280,7 +284,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -353,7 +357,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -392,7 +396,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -445,3 +449,36 @@ jobs:
         run: |
           uv pip install requests
           python ./contrib/trigger_rtd_build.py
+
+  # Compatibility aliases for required status checks still configured as 3.12.
+  lint_checks_compat_312:
+    name: Run Various Lint and Other Checks (3.12)
+    runs-on: ubuntu-latest
+    needs: lint_checks
+    if: always()
+    steps:
+      - name: Mirror Python 3.14 lint result for the legacy required check
+        env:
+          LINT_RESULT: ${{ needs.lint_checks.result }}
+        run: |
+          if [[ "${LINT_RESULT}" != "success" ]]; then
+            echo "Lint compatibility check failed because lint_checks ended with: ${LINT_RESULT}"
+            exit 1
+          fi
+          echo "Current Python 3.14 lint check passed; satisfying the legacy required-check name."
+
+  docs_compat_312:
+    name: Build and upload Documentation (3.12)
+    runs-on: ubuntu-latest
+    needs: docs
+    if: always()
+    steps:
+      - name: Mirror Python 3.14 documentation result for the legacy required check
+        env:
+          DOCS_RESULT: ${{ needs.docs.result }}
+        run: |
+          if [[ "${DOCS_RESULT}" != "success" ]]; then
+            echo "Documentation compatibility check failed because docs ended with: ${DOCS_RESULT}"
+            exit 1
+          fi
+          echo "Current Python 3.14 documentation check passed; satisfying the legacy required-check name."

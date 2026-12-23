@@ -19,7 +19,7 @@ A class which handles loading the pricing files.
 
 import re
 import os.path
-from typing import Dict, Union, Optional
+from typing import Dict, Union, Optional  # noqa: F401
 from os.path import join as pjoin
 
 try:

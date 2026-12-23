@@ -20,7 +20,7 @@ Module which contains common Kubernetes related code.
 import os
 import base64
 import warnings
-from typing import Optional
+from typing import Optional  # noqa: F401
 
 from libcloud.utils.py3 import b, httplib
 from libcloud.common.base import (

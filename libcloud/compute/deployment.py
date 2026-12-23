@@ -20,11 +20,11 @@ Provides generic deployment steps for machines post boot.
 import os
 import re
 import binascii
-from typing import IO, List, Union, Optional, cast
+from typing import IO, List, Union, Optional, cast  # noqa: F401
 
 from libcloud.utils.py3 import basestring
-from libcloud.compute.ssh import BaseSSHClient
-from libcloud.compute.base import Node
+from libcloud.compute.ssh import BaseSSHClient  # noqa: F401
+from libcloud.compute.base import Node  # noqa: F401
 
 
 class Deployment:

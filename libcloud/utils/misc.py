@@ -15,7 +15,7 @@
 
 import os
 import binascii
-from typing import List
+from typing import List  # noqa: F401
 
 # Imported for backward compatibility
 # noinspection PyProtectedMember

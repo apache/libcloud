@@ -22,7 +22,7 @@ from io import BytesIO
 from copy import deepcopy
 from time import sleep
 from base64 import b64encode
-from typing import Dict
+from typing import Dict  # noqa: F401
 from functools import wraps
 
 # TODO: use distutils.version when Travis CI fixed the pylint issue with version
