@@ -287,6 +287,12 @@ Container
   (GITHUB-2226, #2228)
   [@fbccsz]
 
+- [ECS] Fix every ECS request failing with ``InvalidURL``. The connection was
+  opened with the host template ``ecs.%s.amazonaws.com`` before the region was
+  filled in.
+  (GITHUB-1590)
+  [@Bungic]
+
 Changes in Apache Libcloud 3.9.1
 --------------------------------
 

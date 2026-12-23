@@ -59,10 +59,9 @@ class ElasticContainerDriver(ContainerDriver):
     status_map = {"RUNNING": ContainerState.RUNNING}
 
     def __init__(self, access_id, secret, region):
-        super().__init__(access_id, secret)
+        super().__init__(access_id, secret, host=ECS_HOST % (region))
         self.region = region
         self.region_name = region
-        self.connection.host = ECS_HOST % (region)
 
         # Setup another connection class for ECR
         conn_kwargs = self._ex_connection_class_kwargs()
