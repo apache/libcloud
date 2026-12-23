@@ -14,7 +14,11 @@
 # limitations under the License.
 
 import sys
+from unittest.mock import patch
 
+import requests_mock
+
+from libcloud.http import LibcloudConnection
 from libcloud.test import MockHttp, unittest
 from libcloud.utils.py3 import httplib
 from libcloud.test.secrets import CONTAINER_PARAMS_ECS
@@ -162,6 +166,49 @@ class ElasticContainerDriverTestCase(unittest.TestCase):
         self.assertIsInstance(client, RegistryClient)
 
 
+class ElasticContainerDriverHostTestCase(unittest.TestCase):
+    """
+    Uses the real connection class, because the mock one doesn't check the host.
+    """
+
+    def test_requests_go_to_the_regional_endpoints(self):
+        fixtures = ContainerFileFixtures("ecs")
+        ecs_connection = ElasticContainerDriver.connectionCls
+        ecr_connection = ElasticContainerDriver.ecrConnectionClass
+
+        with (
+            patch.object(ecs_connection, "conn_class", LibcloudConnection),
+            patch.object(ecr_connection, "conn_class", LibcloudConnection),
+            requests_mock.mock() as m,
+        ):
+            m.post(
+                "https://ecs.eu-west-1.amazonaws.com/",
+                [
+                    {"text": fixtures.load("listclusters.json")},
+                    {"text": fixtures.load("describeclusters.json")},
+                ],
+            )
+            m.post(
+                "https://ecr.eu-west-1.amazonaws.com/",
+                text=fixtures.load("describerepositories.json"),
+            )
+
+            driver = ElasticContainerDriver("access_key", "secret", "eu-west-1")
+            clusters = driver.list_clusters()
+            driver.ex_get_repository_id("my-images")
+
+        self.assertEqual(clusters[0].name, "default")
+        self.assertEqual(
+            [request.hostname for request in m.request_history],
+            [
+                "ecs.eu-west-1.amazonaws.com",
+                "ecs.eu-west-1.amazonaws.com",
+                "ecr.eu-west-1.amazonaws.com",
+            ],
+        )
+        self.assertIn("/eu-west-1/ecs/aws4_request", m.request_history[0].headers["Authorization"])
+
+
 class ECSMockHttp(MockHttp):
     fixtures = ContainerFileFixtures("ecs")
     fixture_map = {
@@ -185,10 +232,6 @@ class ECSMockHttp(MockHttp):
 
     def root(self, method, url, body, headers):
         target = headers["x-amz-target"]
-
-        # Workaround for host not being correctly set for the tests
-        if "%s" in self.host:
-            self.host = self.host % ("region")
 
         if target is not None:
             type = target.split(".")[-1]
