@@ -32,6 +32,51 @@ It allows users to rent virtual servers in more than 15 regions such as:
 Note that pricing information is not available for China (Beijing)
 region.
 
+Driver capabilities
+-------------------
+
+The EC2 driver operates in the region selected when the driver is created.
+The provider matrix lists standard methods supported by each driver; the table
+below adds EC2-specific details. Method names refer to ``BaseEC2NodeDriver``.
+Support statuses describe the Libcloud interface: ``Full`` means the listed
+capability is available through the stated interface, ``Partial`` indicates a
+limitation, and ``Extension`` means a provider-specific interface is required.
+
+.. list-table:: EC2 driver capabilities
+   :header-rows: 1
+   :widths: 20 18 22 40
+
+   * - Capability
+     - Support Status
+     - Interface
+     - Details
+   * - Instance types
+     - Partial
+     - ``list_sizes``
+     - Reads the bundled instance type catalog for the driver's region rather
+       than querying EC2. The returned price is the Linux rate from Libcloud's
+       pricing data when available.
+   * - AMIs
+     - Full
+     - ``list_images``
+     - Queries EC2 in the driver's region. Use ``ex_owner``, ``ex_image_ids``,
+       or ``ex_filters`` to narrow the results.
+   * - Availability zones
+     - Full
+     - ``list_locations``
+     - Lists the available zones that EC2 reports for the driver's region; it
+       does not list AWS regions.
+   * - Spot Instances
+     - Extension
+     - ``create_node`` options
+     - Pass the EC2-specific option ``ex_spot=True`` to request a Spot Instance.
+       Optionally set ``ex_spot_max_price``.
+   * - Starting and stopping
+     - Full
+     - Standard methods
+     - Uses ``start_node`` and ``stop_node``. The older ``ex_start_node`` and
+       ``ex_stop_node`` names are aliases kept for compatibility.
+
 Using temporary security credentials
 ------------------------------------
 
