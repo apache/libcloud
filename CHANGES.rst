@@ -1,6 +1,16 @@
 Changelog
 =========
 
+Changes in Apache Libcloud 4.0.1
+--------------------------------
+
+Common
+~~~~~~
+
+- Move tests to python 3.14 and add unit tests for python 3.15.
+  (#2273)
+  [Miguel Caballer - @micafer]
+
 
 Changes in Apache Libcloud 4.0.0
 --------------------------------
