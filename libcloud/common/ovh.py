@@ -15,7 +15,7 @@
 
 import time
 import hashlib
-from typing import List
+from typing import List  # noqa: F401
 
 from libcloud.http import LibcloudConnection
 from libcloud.utils.py3 import httplib

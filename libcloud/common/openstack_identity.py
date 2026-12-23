@@ -19,6 +19,7 @@ service (Keystone).
 """
 
 import datetime
+from typing import Optional  # noqa: F401
 from collections import namedtuple
 
 from libcloud.utils.py3 import httplib
@@ -689,7 +690,7 @@ class OpenStackIdentityConnection(ConnectionUserAndKey):
 
     responseCls = OpenStackAuthResponse
     timeout = None
-    auth_version = None  # type: str
+    auth_version = None  # type: Optional[str]
 
     def __init__(
         self,

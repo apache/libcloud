@@ -14,10 +14,10 @@
 # limitations under the License.
 
 
-from typing import List, Optional
+from typing import List, Optional  # noqa: F401
 
 from libcloud.common.base import BaseDriver, ConnectionUserAndKey
-from libcloud.container.types import ContainerState
+from libcloud.container.types import ContainerState  # noqa: F401
 
 __all__ = [
     "Container",

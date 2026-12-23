@@ -37,6 +37,7 @@ jobs:
           - "3.12"
           - "3.13"
           - "3.14"
+          - "3.15"
           # cryptography is not compatible with older PyPy versions
           - "pypy-3.10"
         os:
@@ -87,7 +88,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -133,7 +134,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -175,7 +176,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -236,7 +237,7 @@ jobs:
           tar -xzvf "${TARBALL_FILENAME}"
 
           cd "apache_libcloud-${VERSION}/"
-          tox -c tox.ini -epy3.12
+          tox -c tox.ini -epy3.14
 
       - name: Verify Wheel Release Artifact
         run: |
@@ -256,7 +257,7 @@ jobs:
           cp ../../tox.ini .
           cp ../../pyproject.toml .
           cp ../../libcloud/test/secrets.py-dist libcloud/test/secrets.py-dist
-          tox -c tox.ini -epy3.12
+          tox -c tox.ini -epy3.14
 
   build_test_docker_image:
     name: Build and Verify Docker Image
@@ -264,7 +265,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -283,7 +284,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -356,7 +357,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -395,7 +396,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7

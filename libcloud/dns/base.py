@@ -16,12 +16,12 @@
 
 import re
 import datetime
-from typing import Any, Dict, List, Type, Union, Iterator, Optional
+from typing import Any, Dict, List, Type, Union, Iterator, Optional  # noqa: F401
 from collections import namedtuple
 
 from libcloud import __version__
 from libcloud.dns.types import RecordType, ZoneNotRelatedError, RecordDoesNotExistError
-from libcloud.common.base import BaseDriver, Connection, ConnectionUserAndKey
+from libcloud.common.base import BaseDriver, Connection, ConnectionUserAndKey  # noqa: F401
 
 __all__ = ["Zone", "Record", "DNSDriver"]
 
@@ -360,8 +360,8 @@ class DNSDriver(BaseDriver):
     """
 
     connectionCls = ConnectionUserAndKey  # type: Type[Connection]
-    name = None  # type: str
-    website = None  # type: str
+    name = None  # type: Optional[str]
+    website = None  # type: Optional[str]
 
     # Map libcloud record type enum to provider record type name
     RECORD_TYPE_MAP = {}  # type: Dict[RecordType, str]

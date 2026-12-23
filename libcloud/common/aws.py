@@ -17,7 +17,7 @@ import hmac
 import time
 import base64
 import hashlib
-from typing import Dict, Type, Optional
+from typing import Dict, Type, Optional  # noqa: F401
 from hashlib import sha256
 from datetime import datetime, timezone
 

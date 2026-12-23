@@ -47,6 +47,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Python :: Implementation :: PyPy",
     "Topic :: Software Development :: Libraries :: Python Modules",
@@ -80,13 +81,13 @@ publish = [
     "twine==6.2.0",
 ]
 test = [
-    "coverage[toml]==7.2.7; python_version >= '3.10'",
+    "coverage[toml]==7.16.2; python_version >= '3.10'",
     "requests>=2.33.0",
     "requests_mock==1.12.1",
-    "pytest==9.1.1",
+    "pytest==9.2.0",
     "pytest-xdist==3.6.1",
     "pytest-timeout==2.4.0",
-    "pytest-benchmark[histogram]==5.1.0; python_version >= '3.10'",
+    "pytest-benchmark[histogram]==5.3.1; python_version >= '3.10'",
     "cryptography==50.0.0; python_version >= '3.11'",
     "pyopenssl==26.4.0; python_version >= '3.11'",
     "cryptography==46.0.7; python_version < '3.11'",
@@ -96,7 +97,7 @@ test = [
 ]
 lint = [
     "pep8==1.7.1",
-    "flake8==5.0.4",
+    "flake8==7.3.0",
     "astroid==4.0.4; python_version >= '3.10'",
     "pylint==4.0.9; python_version >= '3.10'",
     "bandit[toml]==1.9.3; python_version >= '3.10'",
@@ -117,7 +118,7 @@ docs = [
     "pygments>=2.20.0,<3.0.0",
 ]
 mypy = [
-    "mypy==1.15.0; python_version >= '3.10' and implementation_name == \"cpython\"",
+    "mypy==2.5.0; python_version >= '3.10' and implementation_name == \"cpython\"",
     "types-simplejson",
     "types-certifi",
     "types-requests",

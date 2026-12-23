@@ -17,6 +17,8 @@
 Common utilities for OpenStack
 """
 
+from typing import Optional  # noqa: F401
+
 from libcloud.utils.py3 import ET, httplib
 from libcloud.common.base import Response, ConnectionUserAndKey
 from libcloud.common.types import ProviderError
@@ -140,8 +142,8 @@ class OpenStackBaseConnection(ConnectionUserAndKey):
     :type ex_auth_cache: :class:`OpenStackAuthenticationCache`
     """
 
-    auth_url = None  # type: str
-    auth_token = None  # type: str
+    auth_url = None  # type: Optional[str]
+    auth_token = None  # type: Optional[str]
     auth_token_expires = None
     auth_user_info = None
     service_catalog = None
@@ -149,7 +151,7 @@ class OpenStackBaseConnection(ConnectionUserAndKey):
     service_name = None
     service_region = None
     accept_format = None
-    _auth_version = None  # type: str
+    _auth_version = None  # type: Optional[str]
 
     def __init__(
         self,
