@@ -29,6 +29,14 @@ from libcloud.test.file_fixtures import DNSFileFixtures
 from libcloud.dns.drivers.route53 import Route53DNSDriver
 
 
+def _page(operation, continuation="", truncated=False):
+    body = (
+        '<{0}Response xmlns="https://route53.amazonaws.com/doc/2012-02-29/">'
+        "<IsTruncated>{1}</IsTruncated>{2}</{0}Response>"
+    ).format(operation, str(truncated).lower(), continuation)
+    return SimpleNamespace(status=httplib.OK, object=ET.XML(body))
+
+
 class Route53Tests(unittest.TestCase):
     def setUp(self):
         Route53DNSDriver.connectionCls.conn_class = Route53MockHttp
@@ -54,6 +62,40 @@ class Route53Tests(unittest.TestCase):
         self.assertEqual(zone.id, "47234")
         self.assertEqual(zone.type, "master")
         self.assertEqual(zone.domain, "t.com")
+
+    def test_list_zones_follows_next_marker(self):
+        pages = [
+            _page("ListHostedZones", "<NextMarker>Z2</NextMarker>", truncated=True),
+            _page("ListHostedZones"),
+        ]
+
+        with mock.patch.object(self.driver.connection, "request", side_effect=pages) as request:
+            list(self.driver.list_zones())
+
+        self.assertEqual(
+            [call.kwargs["params"] for call in request.call_args_list],
+            [{}, {"marker": "Z2"}],
+        )
+
+    def test_list_records_sends_full_continuation_key(self):
+        zone = self.driver.list_zones()[0]
+        next_record = (
+            "<NextRecordName>www.t.com.</NextRecordName>"
+            "<NextRecordType>A</NextRecordType>"
+            "<NextRecordIdentifier>blue</NextRecordIdentifier>"
+        )
+        pages = [
+            _page("ListResourceRecordSets", next_record, truncated=True),
+            _page("ListResourceRecordSets"),
+        ]
+
+        with mock.patch.object(self.driver.connection, "request", side_effect=pages) as request:
+            list(self.driver.list_records(zone=zone))
+
+        self.assertEqual(
+            [call.kwargs["params"] for call in request.call_args_list],
+            [{}, {"name": "www.t.com.", "type": "A", "identifier": "blue"}],
+        )
 
     def test_list_records(self):
         zone = self.driver.list_zones()[0]

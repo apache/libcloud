@@ -660,10 +660,7 @@ class Route53DNSDriver(DNSDriver):
             yield from items
 
     def _get_data(self, rtype, last_key, **kwargs):
-        params = {}
-
-        if last_key:
-            params["name"] = last_key
+        params = last_key or {}
         path = API_ROOT + "hostedzone"
 
         if rtype == "zones":
@@ -683,9 +680,23 @@ class Route53DNSDriver(DNSDriver):
                 element=response.object, xpath="IsTruncated", namespace=NAMESPACE
             )
             exhausted = is_truncated != "true"
-            last_key = findtext(
-                element=response.object, xpath="NextRecordName", namespace=NAMESPACE
-            )
+            # The two list calls name their continuation fields differently. A
+            # record set is only identified by name, type and set identifier.
+            if rtype == "zones":
+                next_page_fields = {"marker": "NextMarker"}
+            else:
+                next_page_fields = {
+                    "name": "NextRecordName",
+                    "type": "NextRecordType",
+                    "identifier": "NextRecordIdentifier",
+                }
+
+            last_key = {}
+            for param, xpath in next_page_fields.items():
+                value = findtext(element=response.object, xpath=xpath, namespace=NAMESPACE)
+                if value:
+                    last_key[param] = value
+
             items = transform_func(data=response.object, **kwargs)
 
             return items, last_key, exhausted
