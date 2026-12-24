@@ -14,6 +14,9 @@
 # limitations under the License.
 
 import sys
+import json
+from types import SimpleNamespace
+from unittest import mock
 
 from libcloud.test import MockHttp, unittest
 from libcloud.utils.py3 import httplib
@@ -53,6 +56,36 @@ class ElasticContainerDriverTestCase(unittest.TestCase):
                 )
             )
         )
+
+    def test_list_calls_follow_next_token(self):
+        def fake_request(root, method, data, headers):
+            action = headers["x-amz-target"].rsplit(".", 1)[1]
+            request = json.loads(data)
+            if "nextToken" in request:
+                return SimpleNamespace(object={"serviceArns": ["second"]})
+            self.assertEqual(action, "ListServices")
+            return SimpleNamespace(object={"serviceArns": ["first"], "nextToken": "t"})
+
+        with mock.patch.object(self.driver.connection, "request", side_effect=fake_request):
+            arns = self.driver.ex_list_service_arns()
+
+        self.assertEqual(arns, ["first", "second"])
+
+    def test_list_containers_describes_every_page_of_tasks(self):
+        pages = [
+            SimpleNamespace(object={"taskArns": ["a"], "nextToken": "t"}),
+            SimpleNamespace(object={"taskArns": ["b"]}),
+        ]
+
+        with (
+            mock.patch.object(self.driver.connection, "request", side_effect=pages),
+            mock.patch.object(
+                self.driver, "ex_list_containers_for_task", side_effect=lambda arns: arns
+            ),
+        ):
+            containers = self.driver.list_containers()
+
+        self.assertEqual(containers, ["a", "b"])
 
     def test_list_containers(self):
         containers = self.driver.list_containers()
