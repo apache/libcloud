@@ -1677,7 +1677,7 @@ class NodeDriver(BaseDriver):
         :type nodes: ``list`` of :class:`.Node`
 
         :param wait_period: How many seconds to wait between each loop
-                            iteration. (default is 3)
+                            iteration. (default is 5)
         :type wait_period: ``int``
 
         :param timeout: How many seconds to wait before giving up.
