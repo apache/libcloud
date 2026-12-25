@@ -931,6 +931,8 @@ class EC2ReservedNode(Node):
             public_ips=None,
             private_ips=None,
             driver=driver,
+            size=size,
+            image=image,
             extra=extra,
         )
 
@@ -4850,12 +4852,17 @@ class BaseEC2NodeDriver(NodeDriver):
         return EC2NetworkInterface(interface_id, name, state, extra=extra)
 
     def _to_reserved_nodes(self, object, xpath):
-        return [
-            self._to_reserved_node(el)
-            for el in object.findall(fixxpath(xpath=xpath, namespace=NAMESPACE))
-        ]
+        elements = object.findall(fixxpath(xpath=xpath, namespace=NAMESPACE))
 
-    def _to_reserved_node(self, element):
+        if not elements:
+            return []
+
+        # Listing the sizes is slow, so do it once and not for every element
+        sizes = {size.id: size for size in self.list_sizes()}
+
+        return [self._to_reserved_node(el, sizes) for el in elements]
+
+    def _to_reserved_node(self, element, sizes):
         """
         Build an EC2ReservedNode object using the reserved instance properties.
         Information on these properties can be found at http://goo.gl/ulXCC7.
@@ -4864,16 +4871,11 @@ class BaseEC2NodeDriver(NodeDriver):
         # Get our extra dictionary
         extra = self._get_extra_dict(element, RESOURCE_EXTRA_ATTRIBUTES_MAP["reserved_node"])
 
-        try:
-            size = [size for size in self.list_sizes() if size.id == extra["instance_type"]][0]
-        except IndexError:
-            size = None
-
         return EC2ReservedNode(
             id=findtext(element=element, xpath="reservedInstancesId", namespace=NAMESPACE),
             state=findattr(element=element, xpath="state", namespace=NAMESPACE),
             driver=self,
-            size=size,
+            size=sizes.get(extra["instance_type"]),
             extra=extra,
         )
 
