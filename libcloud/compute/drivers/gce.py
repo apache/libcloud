@@ -2647,7 +2647,16 @@ class GCENodeDriver(NodeDriver):
         list_firewalls = []
         request = "/global/firewalls"
         response = self.connection.request(request, method="GET").object
-        list_firewalls = [self._to_firewall(f) for f in response.get("items", [])]
+        # Most of the firewalls share a network, so only request each network once
+        networks = {}
+
+        for firewall in response.get("items", []):
+            network_name = self._get_components_from_path(firewall["network"])["name"]
+
+            if network_name not in networks:
+                networks[network_name] = self.ex_get_network(network_name)
+
+            list_firewalls.append(self._to_firewall(firewall, network=networks[network_name]))
 
         return list_firewalls
 
@@ -9638,12 +9647,15 @@ class GCENodeDriver(NodeDriver):
             extra=extra,
         )
 
-    def _to_firewall(self, firewall):
+    def _to_firewall(self, firewall, network=None):
         """
         Return a Firewall object from the JSON-response dictionary.
 
         :param  firewall: The dictionary describing the firewall.
         :type   firewall: ``dict``
+
+        :keyword  network: Network of the firewall. It is requested if not provided.
+        :type     network: :class:`GCENetwork` or ``None``
 
         :return: Firewall object
         :rtype: :class:`GCEFirewall`
@@ -9654,7 +9666,8 @@ class GCENodeDriver(NodeDriver):
         extra["description"] = firewall.get("description")
         extra["network_name"] = self._get_components_from_path(firewall["network"])["name"]
 
-        network = self.ex_get_network(extra["network_name"])
+        if network is None:
+            network = self.ex_get_network(extra["network_name"])
 
         allowed = firewall.get("allowed")
         denied = firewall.get("denied")

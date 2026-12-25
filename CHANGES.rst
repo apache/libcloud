@@ -80,6 +80,11 @@ Common
 Compute
 ~~~~~~~
 
+- [GCE] Request each network only once in ``ex_list_firewalls()`` instead of once
+  per firewall.
+  (#2282)
+  [@seunggabi]
+
 - [OVH] Remove the static location mapping and use the location code returned
   by the API as both the location ID and name, avoiding failures for codes not
   known to Libcloud.
