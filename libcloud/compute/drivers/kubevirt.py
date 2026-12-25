@@ -25,7 +25,7 @@ import time
 import uuid
 import hashlib
 import warnings
-from typing import Union, Optional  # noqa: F401
+from typing import Union, Optional, Sequence  # noqa: F401
 from datetime import datetime
 
 from libcloud.common.types import LibcloudError
@@ -99,6 +99,9 @@ class KubeVirtNodeDriver(KubernetesDriverMixin, NodeDriver):
 
         dormant = []
         live = []
+        # Services and pods are listed once per namespace and not once per VM
+        services = {}
+        pods = {}
 
         for ns in namespaces:
             req = KUBEVIRT_URL + "namespaces/" + ns + "/virtualmachines"
@@ -110,16 +113,22 @@ class KubeVirtNodeDriver(KubernetesDriverMixin, NodeDriver):
 
             for item in result["items"]:
                 if not item["spec"]["running"]:
-                    dormant.append(item)
+                    dormant.append((ns, item))
                 else:
-                    live.append(item)
+                    live.append((ns, item))
+
+            if result["items"]:
+                services[ns] = self.ex_list_services(namespace=ns)
+
+            if any(item["spec"]["running"] for item in result["items"]):
+                pods[ns] = self._list_pods(namespace=ns)
         vms = []
 
-        for vm in dormant:
-            vms.append(self._to_node(vm, is_stopped=True))
+        for ns, vm in dormant:
+            vms.append(self._to_node(vm, services[ns], pods=[], is_stopped=True))
 
-        for vm in live:
-            vms.append(self._to_node(vm, is_stopped=False))
+        for ns, vm in live:
+            vms.append(self._to_node(vm, services[ns], pods[ns]))
 
         return vms
 
@@ -1656,12 +1665,19 @@ class KubeVirtNodeDriver(KubernetesDriverMixin, NodeDriver):
 
         return kwargs
 
-    def _to_node(self, vm, is_stopped=False):  # type: (dict, bool) -> Node
+    def _to_node(self, vm, services, pods, is_stopped=False):
+        # type: (dict, Sequence[dict], Sequence[dict], bool) -> Node
         """
         converts a vm from the kubevirt API to a libcloud node
 
         :param vm: kubevirt vm object
         :type vm: dict
+
+        :param services: services in the namespace of the vm
+        :type services: `list` of `dict`
+
+        :param pods: pods in the namespace of the vm, can be empty if the vm is stopped
+        :type pods: `list` of `dict`
 
         :param is_stopped: if the vm is stopped, it will not have a pod
         :type is_stopped: bool
@@ -1755,9 +1771,8 @@ class KubeVirtNodeDriver(KubernetesDriverMixin, NodeDriver):
                     extra["pvcs"].append(volume["persistentVolumeClaim"]["claimName"])
 
         port_forwards = []
-        services = self.ex_list_services(namespace=extra["namespace"], node_name=name)
 
-        for service in services:
+        for service in self._filter_services(services, node_name=name):
             service_type = service["spec"].get("type")
 
             for port_pair in service["spec"]["ports"]:
@@ -1796,11 +1811,9 @@ class KubeVirtNodeDriver(KubernetesDriverMixin, NodeDriver):
             )
 
         # getting image and image_ID from the container
-        req = ROOT_URL + "namespaces/" + extra["namespace"] + "/pods"
-        result = self.connection.request(req).object
         pod = None
 
-        for pd in result["items"]:
+        for pd in pods:
             if "metadata" in pd and "ownerReferences" in pd["metadata"]:
                 if pd["metadata"]["ownerReferences"][0]["name"] == name:
                     pod = pd
@@ -1865,15 +1878,17 @@ class KubeVirtNodeDriver(KubernetesDriverMixin, NodeDriver):
         result = self.connection.request(req, params=params).object["items"]
 
         if node_name:
-            res = []
-
-            for service in result:
-                if node_name in service["metadata"].get("name", ""):
-                    res.append(service)
-
-            return res
+            return self._filter_services(result, node_name=node_name)
 
         return result
+
+    def _filter_services(self, services, node_name):
+        return [s for s in services if node_name in s["metadata"].get("name", "")]
+
+    def _list_pods(self, namespace):
+        req = ROOT_URL + "namespaces/" + namespace + "/pods"
+
+        return self.connection.request(req).object["items"]
 
     def ex_create_service(
         self,

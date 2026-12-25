@@ -80,6 +80,11 @@ Common
 Compute
 ~~~~~~~
 
+- [KubeVirt] List services and pods once per namespace in ``list_nodes()`` instead
+  of once per VM.
+  (#2281)
+  [@seunggabi]
+
 - [OVH] Remove the static location mapping and use the location code returned
   by the API as both the location ID and name, avoiding failures for codes not
   known to Libcloud.
