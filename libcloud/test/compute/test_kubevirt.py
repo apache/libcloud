@@ -15,6 +15,7 @@
 import sys
 import copy
 import json
+from unittest import mock
 
 from libcloud.test import MockHttp, unittest
 from libcloud.utils.py3 import httplib
@@ -64,6 +65,93 @@ class KubeVirtTestCase(unittest.TestCase, KubernetesAuthTestCaseMixin):
         self.assertTrue(nodes[0].state in valid_node_states)
         self.assertEqual(nodes[0].name, "testvm")
         self.assertEqual(nodes[0].id, id0)
+
+    def test_list_nodes_requests_do_not_depend_on_number_of_vms(self):
+        vms = json.loads(self.fixtures.load("get_default_vms.json"))
+        vm = vms["items"][0]
+        vm["spec"]["running"] = True
+        vms["items"] = [copy.deepcopy(vm) for _ in range(4)]
+        vms["items"][3]["spec"]["running"] = False
+        pods, services = [], []
+
+        for index, item in enumerate(vms["items"]):
+            item["metadata"]["name"] = "vm%s" % (index)
+            services.append(
+                {
+                    "metadata": {"name": "service-vm%s" % (index)},
+                    "spec": {"ports": [{"port": index, "targetPort": index}]},
+                }
+            )
+            pods.append(
+                {
+                    "metadata": {"name": "pod", "ownerReferences": [{"name": "vm%s" % (index)}]},
+                    "status": {
+                        "podIPs": [{"ip": "10.0.0.%s" % (index)}],
+                        "containerStatuses": [
+                            {"name": "volume", "image": "image", "state": {"running": {}}}
+                        ],
+                    },
+                }
+            )
+
+        def request(url, *args, **kwargs):
+            name = url.split("/")[-1]
+            objects = {
+                "virtualmachines": vms,
+                "pods": {"items": pods},
+                "services": {"items": services},
+            }
+            return mock.Mock(status=200, object=objects[name])
+
+        with mock.patch.object(self.driver.connection, "request", side_effect=request) as req:
+            nodes = self.driver.list_nodes(location="default")
+
+        # Virtual machines, services and pods
+        self.assertEqual(req.call_count, 3)
+        self.assertEqual([node.name for node in nodes], ["vm3", "vm0", "vm1", "vm2"])
+        self.assertEqual(
+            [node.private_ips for node in nodes], [[], ["10.0.0.0"], ["10.0.0.1"], ["10.0.0.2"]]
+        )
+        self.assertEqual(
+            [node.extra["port_forwards"][0]["public_port"] for node in nodes], [3, 0, 1, 2]
+        )
+
+    def test_list_nodes_same_name_in_two_namespaces(self):
+        vm = json.loads(self.fixtures.load("get_default_vms.json"))["items"][0]
+        vm["spec"]["running"] = True
+        vm["metadata"]["name"] = "vm"
+
+        def request(url, *args, **kwargs):
+            namespace, name = url.split("/")[-2:]
+            index = {"first": 1, "second": 2}[namespace]
+            item = copy.deepcopy(vm)
+            item["metadata"]["namespace"] = namespace
+            pod = {
+                "metadata": {"name": "pod", "ownerReferences": [{"name": "vm"}]},
+                "status": {
+                    "podIPs": [{"ip": "10.0.0.%s" % (index)}],
+                    "containerStatuses": [
+                        {"name": "volume", "image": "image", "state": {"running": {}}}
+                    ],
+                },
+            }
+            service = {
+                "metadata": {"name": "service-vm"},
+                "spec": {"ports": [{"port": index, "targetPort": index}]},
+            }
+            objects = {"virtualmachines": item, "pods": pod, "services": service}
+            return mock.Mock(status=200, object={"items": [objects[name]]})
+
+        locations = [mock.Mock(), mock.Mock()]
+        locations[0].name, locations[1].name = "first", "second"
+
+        with mock.patch.object(self.driver, "list_locations", return_value=locations):
+            with mock.patch.object(self.driver.connection, "request", side_effect=request):
+                nodes = self.driver.list_nodes()
+
+        self.assertEqual([node.extra["namespace"] for node in nodes], ["first", "second"])
+        self.assertEqual([node.private_ips for node in nodes], [["10.0.0.1"], ["10.0.0.2"]])
+        self.assertEqual([node.extra["port_forwards"][0]["public_port"] for node in nodes], [1, 2])
 
     def test_destroy_node(self):
         nodes = self.driver.list_nodes()
