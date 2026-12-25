@@ -18,6 +18,8 @@ import os
 import sys
 import base64
 from datetime import datetime
+from unittest import mock
+from xml.etree import ElementTree as ET
 from collections import OrderedDict
 
 from libcloud.test import MockHttp, LibcloudTestCase, unittest
@@ -40,6 +42,7 @@ from libcloud.compute.types import (
 from libcloud.utils.iso8601 import UTC
 from libcloud.test.file_fixtures import ComputeFileFixtures
 from libcloud.compute.drivers.ec2 import (
+    NAMESPACE,
     VALID_EC2_REGIONS,
     EC2NodeDriver,
     EucNodeDriver,
@@ -334,6 +337,26 @@ class EC2Tests(LibcloudTestCase, TestCaseMixin):
         self.assertEqual(node.extra["instance_tenancy"], "default")
         self.assertEqual(node.extra["currency_code"], "USD")
         self.assertEqual(node.extra["offering_type"], "Light Utilization")
+
+    def test_ex_list_reserved_nodes_lists_sizes_once(self):
+        item = (
+            "<item><reservedInstancesId>{0}</reservedInstancesId>"
+            "<instanceType>{0}</instanceType></item>"
+        )
+        body = (
+            '<DescribeReservedInstancesResponse xmlns="{}"><reservedInstancesSet>{}'
+            "</reservedInstancesSet></DescribeReservedInstancesResponse>"
+        ).format(NAMESPACE, "".join(item.format(i) for i in ("small", "large", "small", "unknown")))
+        sizes = [NodeSize(i, i, 1, 1, 1, 1.0, self.driver) for i in ("small", "large")]
+
+        response = mock.Mock(object=ET.XML(body))
+
+        with mock.patch.object(self.driver.connection, "request", return_value=response):
+            with mock.patch.object(self.driver, "list_sizes", return_value=sizes) as list_sizes:
+                nodes = self.driver.ex_list_reserved_nodes()
+
+        self.assertEqual(list_sizes.call_count, 1)
+        self.assertEqual([node.size for node in nodes], [sizes[0], sizes[1], sizes[0], None])
 
     def test_list_location(self):
         locations = self.driver.list_locations()
