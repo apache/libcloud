@@ -80,6 +80,12 @@ Common
 Compute
 ~~~~~~~
 
+- [EC2] Fix ``size`` always being ``None`` for the nodes returned by
+  ``ex_list_reserved_nodes()``, and list the sizes once per call instead of once
+  per reservation.
+  (#2280)
+  [@seunggabi]
+
 - [OVH] Remove the static location mapping and use the location code returned
   by the API as both the location ID and name, avoiding failures for codes not
   known to Libcloud.
