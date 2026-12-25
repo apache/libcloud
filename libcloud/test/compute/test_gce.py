@@ -390,6 +390,17 @@ class GCENodeDriverTest(GoogleTestCase, TestCaseMixin):
         self.assertEqual(len(firewalls), 5)
         self.assertEqual(firewalls[0].name, "default-allow-internal")
 
+    def test_ex_list_firewalls_requests_each_network_once(self):
+        with mock.patch.object(
+            self.driver, "ex_get_network", wraps=self.driver.ex_get_network
+        ) as ex_get_network:
+            firewalls = self.driver.ex_list_firewalls()
+
+        names = [firewall.extra["network_name"] for firewall in firewalls]
+        self.assertEqual([firewall.network.name for firewall in firewalls], names)
+        self.assertLess(len(set(names)), len(names))
+        self.assertEqual(ex_get_network.call_count, len(set(names)))
+
     def test_ex_list_forwarding_rules(self):
         forwarding_rules = self.driver.ex_list_forwarding_rules()
         forwarding_rules_all = self.driver.ex_list_forwarding_rules("all")
