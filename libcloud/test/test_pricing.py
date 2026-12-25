@@ -13,9 +13,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import os
 import sys
+import json
 import os.path
+import tempfile
 import unittest
+from unittest import mock
 
 import libcloud.pricing
 
@@ -27,6 +31,53 @@ class PricingTestCase(unittest.TestCase):
         super().setUp()
 
         libcloud.pricing.PRICING_DATA = {"compute": {}, "storage": {}}
+        libcloud.pricing.clear_pricing_data()
+
+    def _get_missing_pricing(self):
+        with self.assertRaises(KeyError):
+            libcloud.pricing.get_pricing(
+                driver_type="compute",
+                driver_name="inexistent",
+                pricing_file_path=PRICING_FILE_PATH,
+            )
+
+    def test_get_pricing_driver_without_pricing_reads_file_once(self):
+        with mock.patch.object(
+            libcloud.pricing.json, "loads", wraps=libcloud.pricing.json.loads
+        ) as loads:
+            for _ in range(3):
+                self._get_missing_pricing()
+            self.assertEqual(loads.call_count, 1)
+
+            # Invalidating the cache reads the file again
+            libcloud.pricing.invalidate_module_pricing_cache("compute", "inexistent")
+            self._get_missing_pricing()
+            self.assertEqual(loads.call_count, 2)
+
+            libcloud.pricing.invalidate_pricing_cache()
+            self._get_missing_pricing()
+            self.assertEqual(loads.call_count, 3)
+
+        # Pricing which is set later on is used
+        libcloud.pricing.set_pricing("compute", "inexistent", {"1": 2.0})
+        self.assertEqual(libcloud.pricing.get_size_price("compute", "inexistent", "1"), 2.0)
+
+    def test_get_pricing_driver_without_pricing_replaced_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "pricing.json")
+
+            with open(path, "w") as fp:
+                json.dump({"compute": {}, "storage": {}}, fp)
+
+            for _ in range(2):
+                with self.assertRaises(KeyError):
+                    libcloud.pricing.get_pricing("compute", "foo", pricing_file_path=path)
+
+            with open(path, "w") as fp:
+                json.dump({"compute": {"foo": {"1": 1.0}}, "storage": {}}, fp)
+
+            pricing = libcloud.pricing.get_pricing("compute", "foo", pricing_file_path=path)
+            self.assertEqual(pricing, {"1": 1.0})
 
     def test_get_pricing_success(self):
         self.assertFalse("foo" in libcloud.pricing.PRICING_DATA["compute"])

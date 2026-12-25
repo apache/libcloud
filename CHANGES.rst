@@ -8,6 +8,11 @@ Changes in Apache Libcloud 4.0.0
 Common
 ~~~~~~
 
+- Read the pricing file only once for drivers which have no pricing data, such as
+  OpenStack. Previously ``list_sizes()`` parsed the whole file for every size.
+  (#2279)
+  [@seunggabi]
+
 - Raise a clear ``ValueError`` when OpenStack Identity returns no projects for
   a user, instead of failing with an ``IndexError`` while selecting the first
   project.

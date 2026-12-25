@@ -17,9 +17,10 @@
 A class which handles loading the pricing files.
 """
 
+import os
 import re
 import os.path
-from typing import Dict, Union, Optional  # noqa: F401
+from typing import Set, Dict, Tuple, Union, Optional  # noqa: F401
 from os.path import join as pjoin
 
 try:
@@ -55,6 +56,11 @@ CUSTOM_PRICING_FILE_PATH = os.path.expanduser("~/.libcloud/pricing.json")
 
 # Pricing data cache
 PRICING_DATA = {"compute": {}, "storage": {}}  # type: Dict[str, Dict]
+
+# Drivers which have no data in a pricing file: (file path, modification time, file size, driver
+# type, driver name). Without this, every lookup for such a driver would parse the whole file
+# again. A file which is replaced or edited is read again.
+MISSING_PRICING_DATA = set()  # type: Set[Tuple[str, int, int, str, str]]
 
 VALID_PRICING_DRIVER_TYPES = ["compute", "storage"]
 
@@ -113,10 +119,27 @@ def get_pricing(driver_type, driver_name, pricing_file_path=None, cache_all=Fals
     if not pricing_file_path:
         pricing_file_path = get_pricing_file_path(file_path=pricing_file_path)
 
+    file_stat = os.stat(pricing_file_path)
+    missing_key = (
+        os.path.abspath(pricing_file_path),
+        file_stat.st_mtime_ns,
+        file_stat.st_size,
+        driver_type,
+        driver_name,
+    )
+
+    if missing_key in MISSING_PRICING_DATA:
+        raise KeyError(driver_name)
+
     with open(pricing_file_path) as fp:
         content = fp.read()
 
     pricing_data = json.loads(content)
+
+    if driver_name not in pricing_data[driver_type]:
+        MISSING_PRICING_DATA.add(missing_key)
+        raise KeyError(driver_name)
+
     driver_pricing = pricing_data[driver_type][driver_name]
 
     # NOTE: We only cache prices in memory for the the requested drivers.
@@ -290,6 +313,7 @@ def invalidate_pricing_cache():
     """
     PRICING_DATA["compute"] = {}
     PRICING_DATA["storage"] = {}
+    MISSING_PRICING_DATA.clear()
 
 
 def clear_pricing_data():
@@ -316,6 +340,10 @@ def invalidate_module_pricing_cache(driver_type, driver_name):
     """
     if driver_name in PRICING_DATA[driver_type]:
         del PRICING_DATA[driver_type][driver_name]
+
+    for missing_key in list(MISSING_PRICING_DATA):
+        if missing_key[-2:] == (driver_type, driver_name):
+            MISSING_PRICING_DATA.discard(missing_key)
 
 
 def download_pricing_file(file_url=DEFAULT_FILE_URL_S3_BUCKET, file_path=CUSTOM_PRICING_FILE_PATH):
