@@ -150,10 +150,10 @@ class S3Response(AWSBaseResponse):
                 "This bucket is located in a different "
                 "region. Please use the correct driver. "
                 'Bucket region "%s", used region "%s".' % (bucket_region, used_region),
-                driver=S3StorageDriver,
+                driver=self.connection.driver,
             )
         raise LibcloudError(
-            "Unknown error. Status code: %d" % (self.status), driver=S3StorageDriver
+            "Unknown error. Status code: %d" % (self.status), driver=self.connection.driver
         )
 
 
