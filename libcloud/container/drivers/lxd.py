@@ -49,7 +49,7 @@ def strip_http_prefix(host):
     prefixes = ["http://", "https://"]
     for prefix in prefixes:
         if host.startswith(prefix):
-            host = host.strip(prefix)
+            host = host.removeprefix(prefix).rstrip("/")
     return host
 
 

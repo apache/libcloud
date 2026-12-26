@@ -291,6 +291,6 @@ class KubernetesDriverMixin:
         prefixes = ["http://", "https://"]
         for prefix in prefixes:
             if host.startswith(prefix):
-                host = host.lstrip(prefix)
+                host = host.removeprefix(prefix)
 
         return host

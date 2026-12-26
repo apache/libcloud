@@ -38,6 +38,19 @@ class DockerContainerDriverTestCase(unittest.TestCase):
             driver.version = version
             self.drivers.append(driver)
 
+    def test_host_sanitization(self):
+        hosts = (
+            ("localhost", "localhost"),
+            ("http://localhost", "localhost"),
+            ("https://localhost", "localhost"),
+            ("https://staging.example.com", "staging.example.com"),
+            ("https://198.61.239.128/", "198.61.239.128"),
+        )
+        for host, expected in hosts:
+            with self.subTest(host=host):
+                driver = DockerContainerDriver(host=host)
+                self.assertEqual(driver.connection.host, expected)
+
     def test_list_images(self):
         for driver in self.drivers:
             images = driver.list_images()

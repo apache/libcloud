@@ -239,7 +239,7 @@ class DockerContainerDriver(ContainerDriver):
         prefixes = ["http://", "https://"]
         for prefix in prefixes:
             if host.startswith(prefix):
-                host = host.strip(prefix)
+                host = host.removeprefix(prefix).rstrip("/")
 
         super().__init__(
             key=key,
