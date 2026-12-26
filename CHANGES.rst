@@ -158,6 +158,12 @@ Compute
 Storage
 ~~~~~~~
 
+- [S3] Name the driver in use, instead of always ``S3StorageDriver``, in errors
+  raised by the response class shared with Google Storage, MinIO and other S3
+  compatible drivers. ``error.driver`` is now the driver instance.
+  (#1502)
+  [@1Diti1]
+
 - [Local Storage] Skip objects outside the requested prefix before reading their
   filesystem metadata.
   (#2241)

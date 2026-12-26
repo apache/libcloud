@@ -71,6 +71,14 @@ class S3MockHttp(BaseRangeDownloadMockHttp, unittest.TestCase):
             httplib.responses[httplib.OK],
         )
 
+    def _BAD_GATEWAY(self, method, url, body, headers):
+        return (
+            httplib.BAD_GATEWAY,
+            "",
+            self.base_headers,
+            httplib.responses[httplib.BAD_GATEWAY],
+        )
+
     def _list_containers_EMPTY(self, method, url, body, headers):
         body = self.fixtures.load("list_containers_empty.xml")
         return (httplib.OK, body, self.base_headers, httplib.responses[httplib.OK])
@@ -427,10 +435,16 @@ class S3Tests(unittest.TestCase):
         self.mock_response_klass.type = "DIFFERENT_REGION"
         try:
             self.driver.list_containers()
-        except LibcloudError:
-            pass
+        except LibcloudError as e:
+            self.assertIs(e.driver, self.driver)
         else:
             self.fail("Exception was not thrown")
+
+    def test_unknown_error_names_the_driver_in_use(self):
+        self.mock_response_klass.type = "BAD_GATEWAY"
+        with self.assertRaisesRegex(LibcloudError, "Status code: 502") as cm:
+            self.driver.list_containers()
+        self.assertIs(cm.exception.driver, self.driver)
 
     def test_list_containers_empty(self):
         self.mock_response_klass.type = "list_containers_EMPTY"
