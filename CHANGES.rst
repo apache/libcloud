@@ -291,6 +291,7 @@ Container
   host when ``host`` starts with ``http://`` or ``https://``. Characters of the
   host name were removed together with the scheme, e.g. ``http://localhost``
   became ``localhos`` in the Docker driver.
+  (#2283)
   [@mekkyz]
 
 Changes in Apache Libcloud 3.9.1
