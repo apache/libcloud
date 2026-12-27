@@ -56,6 +56,9 @@ class OvhMockHttp(BaseOvhMockHttp):
         body = self.fixtures.load("image_get.json")
         return (httplib.OK, body, {}, httplib.responses[httplib.OK])
 
+    def _json_1_0_cloud_project_project_id_snapshot_get(self, method, url, body, headers):
+        return (httplib.OK, "[]", {}, httplib.responses[httplib.OK])
+
     def _json_1_0_cloud_project_project_id_image_foo_id_get(self, method, url, body, headers):
         body = self.fixtures.load("image_get_detail.json")
         return (httplib.OK, body, {}, httplib.responses[httplib.OK])
