@@ -429,9 +429,15 @@ class VultrDNSDriverV1(VultrDNSDriver):
             extra["priority"] = item["priority"]
 
         type = self._string_to_record_type(item["type"])
+        name = item["name"]
+        if name:
+            # Vultr returns record owners relative to the managed domain.
+            # Expand before Record normalizes the FQDN to preserve dotted
+            # relative names which happen to end with the zone name.
+            name = zone._hostname_from_prefix(name)
         record = Record(
             id=item["RECORDID"],
-            name=item["name"],
+            name=name,
             type=type,
             data=item["data"],
             zone=zone,
@@ -706,6 +712,11 @@ class VultrDNSDriverV2(VultrDNSDriver):
     def _to_record(self, data: Dict[str, Any], zone: Zone) -> Record:
         id_ = data["id"]
         name = data["name"]
+        if name:
+            # Vultr returns record owners relative to the managed domain.
+            # Expand before Record normalizes the FQDN to preserve dotted
+            # relative names which happen to end with the zone name.
+            name = zone._hostname_from_prefix(name)
         type_ = self._string_to_record_type(data["type"])
         data_ = data["data"]
         ttl = data["ttl"]

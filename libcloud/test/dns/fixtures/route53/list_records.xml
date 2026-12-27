@@ -14,7 +14,7 @@
       </ResourceRecordSet>
 
       <ResourceRecordSet>
-         <Name>www.t.com</Name>
+         <Name>www.t.com.</Name>
          <Type>A</Type>
          <TTL>86400</TTL>
          <ResourceRecords>
@@ -59,7 +59,7 @@
     </ResourceRecordSet>
 
     <ResourceRecordSet>
-      <Name>foo.test.com.</Name>
+      <Name>foo.t.com.</Name>
       <Type>SRV</Type>
       <TTL>300</TTL>
       <ResourceRecords>

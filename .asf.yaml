@@ -47,9 +47,10 @@ github:
           - "Unit Tests (Python 3.11)"
           - "Unit Tests (Python 3.12)"
           - "Unit Tests (Python 3.13)"
+          - "Unit Tests (Python 3.14)"
           - "Dependency Review"
-          - "Run Various Lint and Other Checks (3.12)"
-          - "Build and upload Documentation (3.12)"
+          - "Run Various Lint and Other Checks (3.14)"
+          - "Build and upload Documentation (3.14)"
 
 notifications:
   jobs: notifications@libcloud.apache.org

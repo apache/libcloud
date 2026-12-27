@@ -21,6 +21,7 @@ import os.path
 import platform
 import unittest
 import warnings
+from datetime import datetime, timezone
 from itertools import chain
 
 import pytest
@@ -30,6 +31,7 @@ from libcloud.utils.py3 import StringIO, b, bchr, urlquote, hexadigits
 from libcloud.utils.misc import get_driver, set_driver, get_secure_random_string
 from libcloud.common.types import LibcloudError
 from libcloud.compute.types import Provider
+from libcloud.utils.iso8601 import ParseError, parse_date
 from libcloud.utils.publickey import (
     get_pubkey_comment,
     get_pubkey_ssh2_fingerprint,
@@ -487,6 +489,23 @@ class NetworkingUtilsTestCase(unittest.TestCase):
             self.assertEqual(result, incremented_ip)
 
 
+@pytest.mark.parametrize(
+    "fraction, microsecond",
+    [
+        ("5", 500000),
+        ("123456", 123456),
+        ("1234567", 123456),
+        # These used to come out one microsecond short through float rounding
+        ("000249", 249),
+        ("000251", 251),
+        ("000493", 493),
+    ],
+)
+def test_parse_date_fraction(fraction, microsecond):
+    parsed = parse_date("2020-01-01T00:00:00.%sZ" % fraction)
+    assert parsed.microsecond == microsecond
+
+
 class TestPublicKeyUtils(unittest.TestCase):
     PUBKEY = (
         "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDOfbWSXOlqvYjZmRO84/lIoV4gvuX+"
@@ -500,6 +519,25 @@ class TestPublicKeyUtils(unittest.TestCase):
     def test_pubkey_openssh_fingerprint(self):
         fp = get_pubkey_openssh_fingerprint(self.PUBKEY)
         self.assertEqual(fp, "35:22:13:5b:82:e2:5d:e1:90:8c:73:74:9f:ef:3b:d8")
+
+    def test_pubkey_openssh_fingerprint_ed25519(self):
+        # Expected value matches "ssh-keygen -l -E md5 -f <key>.pub"
+        ed25519_pubkey = (
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIESB9WRpKrsgFV9Gh3GqtfGlBkoXIINmWXv+"
+            "O43qjvQw user@example"
+        )
+        fp = get_pubkey_openssh_fingerprint(ed25519_pubkey)
+        self.assertEqual(fp, "b4:92:d5:74:2f:4f:b4:df:8a:a0:bf:8a:0c:56:ed:e8")
+
+    def test_pubkey_openssh_fingerprint_ecdsa(self):
+        # Expected value matches "ssh-keygen -l -E md5 -f <key>.pub"
+        ecdsa_pubkey = (
+            "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABB"
+            "BNLok6q4sdjPLQnmSVoIy4gVTrG+rT9AZJhIinO3ZUIh9AJveRPh8Qx7r9iaWI0cg+3iZeQk"
+            "JxtYiW7WZaOrn4U= user@example"
+        )
+        fp = get_pubkey_openssh_fingerprint(ecdsa_pubkey)
+        self.assertEqual(fp, "b7:9a:b7:be:ed:43:f0:26:e6:d3:6f:36:c2:17:ed:71")
 
     def test_pubkey_ssh2_fingerprint(self):
         fp = get_pubkey_ssh2_fingerprint(self.PUBKEY)
@@ -517,6 +555,24 @@ def test_decorator():
 
     with pytest.raises(LibcloudError):
         foo()
+
+
+@pytest.mark.parametrize(
+    "datestring, expected",
+    [
+        ("2020-01-01", datetime(2020, 1, 1, tzinfo=timezone.utc)),
+        ("2020-01-01T10:20Z", datetime(2020, 1, 1, 10, 20, tzinfo=timezone.utc)),
+        ("2020-01-01T10:20+02:00", datetime(2020, 1, 1, 8, 20, tzinfo=timezone.utc)),
+    ],
+)
+def test_parse_date_without_time_or_seconds(datestring, expected):
+    assert parse_date(datestring) == expected
+
+
+@pytest.mark.parametrize("datestring", ["2020-not-a-date", "2020-01-01T10:XXZ"])
+def test_parse_date_rejects_malformed_or_trailing_components(datestring):
+    with pytest.raises(ParseError):
+        parse_date(datestring)
 
 
 if __name__ == "__main__":

@@ -37,6 +37,7 @@ jobs:
           - "3.12"
           - "3.13"
           - "3.14"
+          - "3.15"
           # cryptography is not compatible with older PyPy versions
           - "pypy-3.10"
         os:
@@ -49,7 +50,7 @@ jobs:
         with:
           python-version: ${{ matrix.python_version }}
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
 
       - name: Install OS / deb dependencies
         run: |
@@ -87,7 +88,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -96,7 +97,7 @@ jobs:
         with:
           python-version: ${{ matrix.python_version }}
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
 
       - name: Install OS / deb dependencies
         run: |
@@ -121,7 +122,7 @@ jobs:
         run: tox -e coverage-ci
 
       - name: Upload Coverage to codecov.io
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           use_oidc: true
           fail_ci_if_error: true
@@ -133,7 +134,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -142,7 +143,7 @@ jobs:
         with:
           python-version: ${{ matrix.python_version }}
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
 
       - name: Install OS / deb dependencies
         run: |
@@ -175,7 +176,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -190,7 +191,7 @@ jobs:
         with:
           python-version: ${{ matrix.python_version }}
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - name: Install OS / deb dependencies
         run: |
           sudo DEBIAN_FRONTEND=noninteractive apt-get update
@@ -206,13 +207,16 @@ jobs:
 
       - name: Install Python Dependencies
         run: |
-          uv sync --group ci --group build --no-dev
+          uv sync --group ci --group build --group publish --no-dev
           echo "${GITHUB_WORKSPACE}/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Build Release Artifact
         run: |
           pip list installed
           python -m build -vv
+
+      - name: Validate Release Artifacts
+        run: twine check dist/*.tar.gz dist/*.whl
 
       - name: Set Environment
         run: |
@@ -233,7 +237,7 @@ jobs:
           tar -xzvf "${TARBALL_FILENAME}"
 
           cd "apache_libcloud-${VERSION}/"
-          tox -c tox.ini -epy3.12
+          tox -c tox.ini -epy3.14
 
       - name: Verify Wheel Release Artifact
         run: |
@@ -253,7 +257,7 @@ jobs:
           cp ../../tox.ini .
           cp ../../pyproject.toml .
           cp ../../libcloud/test/secrets.py-dist libcloud/test/secrets.py-dist
-          tox -c tox.ini -epy3.12
+          tox -c tox.ini -epy3.14
 
   build_test_docker_image:
     name: Build and Verify Docker Image
@@ -261,7 +265,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -280,7 +284,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -289,7 +293,7 @@ jobs:
         with:
           python-version: ${{ matrix.python_version }}
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
 
       - name: Install OS / deb dependencies
         run: |
@@ -353,7 +357,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -362,7 +366,7 @@ jobs:
         with:
           python-version: ${{ matrix.python_version }}
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
 
       - name: Install OS / deb dependencies
         run: |
@@ -392,7 +396,7 @@ jobs:
 
     strategy:
       matrix:
-        python_version: [ "3.12" ]
+        python_version: [ "3.14" ]
 
     steps:
       - uses: actions/checkout@v7
@@ -401,7 +405,7 @@ jobs:
         with:
           python-version: ${{ matrix.python_version }}
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
 
       - name: Print Environment Info
         run: printenv | sort

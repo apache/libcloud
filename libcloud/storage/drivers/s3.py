@@ -986,7 +986,6 @@ class BaseS3StorageDriver(StorageDriver):
         response = result_dict["response"]
         bytes_transferred = result_dict["bytes_transferred"]
         headers = response.headers
-        response = response
         server_hash = headers.get("etag", "").replace('"', "")
         server_side_encryption = headers.get("x-amz-server-side-encryption", None)
         aws_kms_encryption = server_side_encryption == "aws:kms"
@@ -1337,7 +1336,14 @@ class S3StorageDriver(AWSDriver, BaseS3StorageDriver):
             "X-Amz-Expires": duration_seconds,
             "X-Amz-SignedHeaders": "host",
         }
-        headers_to_sign = {"host": self.connection.host}
+        if (self.secure and self.connection.port == 443) or (
+            not self.secure and self.connection.port == 80
+        ):
+            headers_to_sign = {"host": self.connection.host}
+        else:
+            headers_to_sign = {
+                "host": "{host}:{port}".format(host=self.connection.host, port=self.connection.port)
+            }
 
         # generate signature for the pre-signed request
         signature = self.connection.signer._get_signature(

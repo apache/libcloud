@@ -19,6 +19,7 @@ service (Keystone).
 """
 
 import datetime
+from typing import Optional  # noqa: F401
 from collections import namedtuple
 
 from libcloud.utils.py3 import httplib
@@ -689,7 +690,7 @@ class OpenStackIdentityConnection(ConnectionUserAndKey):
 
     responseCls = OpenStackAuthResponse
     timeout = None
-    auth_version = None  # type: str
+    auth_version = None  # type: Optional[str]
 
     def __init__(
         self,
@@ -1846,7 +1847,10 @@ class OpenStackIdentity_3_0_Connection_OIDC_access_token(OpenStackIdentity_3_0_C
                             return project["id"]
                     raise ValueError("Project %s not found" % (self.domain_name))
                 else:
-                    return body["projects"][0]["id"]
+                    if body["projects"]:
+                        return body["projects"][0]["id"]
+                    else:
+                        raise ValueError("No projects found for the user")
             except ValueError as e:
                 raise e
             except Exception as e:

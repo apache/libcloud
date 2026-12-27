@@ -17,11 +17,11 @@
 Base classes for working with xmlrpc APIs
 """
 
-from typing import Dict, Type
+from typing import Dict, Type, Optional  # noqa: F401
 
 from libcloud.utils.py3 import httplib, xmlrpclib
 from libcloud.common.base import Response, Connection
-from libcloud.common.types import LibcloudError
+from libcloud.common.types import LibcloudError  # noqa: F401
 
 
 class ProtocolError(Exception):
@@ -84,7 +84,7 @@ class XMLRPCConnection(Connection):
     """
 
     responseCls = XMLRPCResponse
-    endpoint = None  # type: str
+    endpoint = None  # type: Optional[str]
 
     def add_default_headers(self, headers):
         headers["Content-Type"] = "text/xml"

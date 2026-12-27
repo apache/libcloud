@@ -2186,7 +2186,7 @@ class OpenStack_1_1_NodeDriver(OpenStackNodeDriver):
         :rtype: :class:`OpenStackSecurityGroupRule`
         """
         source_security_group_id = None
-        if type(source_security_group) == OpenStackSecurityGroup:
+        if type(source_security_group) is OpenStackSecurityGroup:
             source_security_group_id = source_security_group.id
 
         return self._to_security_group_rule(
@@ -3881,7 +3881,7 @@ class OpenStack_2_NodeDriver(OpenStack_1_1_NodeDriver):
         :rtype: :class:`OpenStackSecurityGroupRule`
         """
         source_security_group_id = None
-        if type(source_security_group) == OpenStackSecurityGroup:
+        if type(source_security_group) is OpenStackSecurityGroup:
             source_security_group_id = source_security_group.id
 
         return self._to_security_group_rule(

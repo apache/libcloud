@@ -25,17 +25,33 @@ import random
 import socket
 import hashlib
 import binascii
-import datetime
+import datetime  # noqa: F401
 import traceback
-from typing import TYPE_CHECKING, Any, Dict, List, Type, Tuple, Union, Callable, Optional
+from typing import (  # noqa: F401
+    TYPE_CHECKING,
+    Any,
+    Dict,
+    List,
+    Type,
+    Tuple,
+    Union,
+    Callable,
+    Optional,
+    cast,
+)
 
 import libcloud.compute.ssh
 from libcloud.pricing import get_size_price
 from libcloud.utils.py3 import b
-from libcloud.common.base import BaseDriver, Connection, ConnectionKey
-from libcloud.compute.ssh import SSHClient, BaseSSHClient, SSHCommandTimeoutError, have_paramiko
+from libcloud.common.base import BaseDriver, Connection, ConnectionKey  # noqa: F401
+from libcloud.compute.ssh import (  # noqa: F401
+    SSHClient,
+    BaseSSHClient,
+    SSHCommandTimeoutError,
+    have_paramiko,
+)
 from libcloud.common.types import LibcloudError
-from libcloud.compute.types import (
+from libcloud.compute.types import (  # noqa: F401
     Provider,
     NodeState,
     DeploymentError,
@@ -45,7 +61,7 @@ from libcloud.compute.types import (
 from libcloud.utils.networking import is_private_subnet, is_valid_ip_address
 
 if TYPE_CHECKING:
-    from libcloud.compute.deployment import Deployment
+    from libcloud.compute.deployment import Deployment  # noqa: F401
 
 
 if have_paramiko:
@@ -887,11 +903,11 @@ class NodeDriver(BaseDriver):
     """
 
     connectionCls = ConnectionKey  # type: Type[Connection]
-    name = None  # type: str
-    api_name = None  # type: str
-    website = None  # type: str
-    type = None  # type: Union[Provider,str]
-    port = None  # type: int
+    name = None  # type: Optional[str]
+    api_name = None  # type: Optional[str]
+    website = None  # type: Optional[str]
+    type = None  # type: Optional[Union[Provider, str]]
+    port = None  # type: Optional[int]
     features = {"create_node": []}  # type: Dict[str, List[str]]
 
     """
@@ -1979,7 +1995,9 @@ class NodeDriver(BaseDriver):
         Return pricing information for the provided size id.
         """
 
-        return get_size_price(driver_type="compute", driver_name=self.api_name, size_id=size_id)
+        return get_size_price(
+            driver_type="compute", driver_name=cast(str, self.api_name), size_id=size_id
+        )
 
 
 if __name__ == "__main__":

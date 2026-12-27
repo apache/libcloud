@@ -23,7 +23,7 @@ import time
 import logging
 import warnings
 import subprocess
-from typing import List, Type, Tuple, Union, Optional, cast
+from typing import List, Type, Tuple, Union, Optional, cast  # noqa: F401
 from os.path import join as pjoin
 from os.path import split as psplit
 

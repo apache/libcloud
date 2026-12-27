@@ -22,7 +22,7 @@ from io import BytesIO
 from copy import deepcopy
 from time import sleep
 from base64 import b64encode
-from typing import Dict
+from typing import Dict  # noqa: F401
 from functools import wraps
 
 # TODO: use distutils.version when Travis CI fixed the pylint issue with version
@@ -91,41 +91,6 @@ API_ENDPOINTS = {
         "name": "Canada (CA)",
         "host": "api-canada.dimensiondata.com",
         "vendor": "NTTC-CIS",
-    },
-    "is-na": {
-        "name": "North America (NA)",
-        "host": "usapi.cloud.is.co.za",
-        "vendor": "InternetSolutions",
-    },
-    "is-eu": {
-        "name": "Europe (EU)",
-        "host": "euapi.cloud.is.co.za",
-        "vendor": "InternetSolutions",
-    },
-    "is-au": {
-        "name": "Australia (AU)",
-        "host": "auapi.cloud.is.co.za",
-        "vendor": "InternetSolutions",
-    },
-    "is-af": {
-        "name": "Africa (AF)",
-        "host": "meaapi.cloud.is.co.za",
-        "vendor": "InternetSolutions",
-    },
-    "is-ap": {
-        "name": "Asia Pacific (AP)",
-        "host": "apapi.cloud.is.co.za",
-        "vendor": "InternetSolutions",
-    },
-    "is-latam": {
-        "name": "South America (LATAM)",
-        "host": "latamapi.cloud.is.co.za",
-        "vendor": "InternetSolutions",
-    },
-    "is-canada": {
-        "name": "Canada (CA)",
-        "host": "canadaapi.cloud.is.co.za",
-        "vendor": "InternetSolutions",
     },
     "ntta-na": {
         "name": "North America (NA)",
@@ -2072,7 +2037,6 @@ def processor(mapping, name=None):
     :type: ``str``
     :return: Nothing
     """
-    mapping = mapping
     # the map_copy will have keys deleted after the key and value are processed
     map_copy = deepcopy(mapping)
 
