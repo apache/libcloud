@@ -14,6 +14,7 @@
 
 import sys
 import unittest
+from unittest.mock import Mock, patch
 
 from libcloud.test import MockHttp
 from libcloud.dns.types import ZoneDoesNotExistError, RecordDoesNotExistError
@@ -59,6 +60,33 @@ class GoogleTests(GoogleTestCase):
         self.assertEqual(sent.url, f"/dns/v1/projects/project_name/managedZones/{zone.id}/rrsets")
 
         self.assertEqual(len(records), 3)
+
+    def test_list_zones_follows_token_on_empty_page(self) -> None:
+        empty_page = Mock(object={"nextPageToken": "next"})
+        last_page = Mock(object={"managedZones": [{"name": "example", "dnsName": "example.com."}]})
+        with patch.object(
+            self.driver.connection, "request", side_effect=[empty_page, last_page]
+        ) as request:
+            zones = self.driver.list_zones()
+
+        self.assertEqual([zone.id for zone in zones], ["example"])
+        self.assertEqual(request.call_args.kwargs["params"], {"pageToken": "next"})
+
+    def test_empty_record_response_without_rrsets(self) -> None:
+        zone = self.driver.get_zone("example-com")
+        with patch.object(self.driver.connection, "request") as request:
+            request.return_value.object = {"kind": "dns#resourceRecordSetsListResponse"}
+            self.assertEqual(self.driver.list_records(zone), [])
+
+    def test_get_missing_record_without_rrsets(self) -> None:
+        zone = self.driver.get_zone("example-com")
+        with (
+            patch.object(self.driver, "get_zone", return_value=zone),
+            patch.object(self.driver.connection, "request") as request,
+        ):
+            request.return_value.object = {"kind": "dns#resourceRecordSetsListResponse"}
+            with self.assertRaises(RecordDoesNotExistError):
+                self.driver.get_record(zone.id, "A:missing")
 
     def test_get_zone(self):
         zone = self.driver.get_zone("example-com")
@@ -111,8 +139,6 @@ class GoogleTests(GoogleTestCase):
         self.assertEqual(sent.query["name"].pop(), "example.com.example.com.")
 
     def test_get_record_in_root_zone_uses_single_root_dot(self):
-        from unittest.mock import patch
-
         from libcloud.dns.base import Zone
         from libcloud.dns.types import RecordDoesNotExistError
 
