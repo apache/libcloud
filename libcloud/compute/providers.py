@@ -16,8 +16,8 @@
 Provider related utilities
 """
 
-from types import ModuleType
-from typing import TYPE_CHECKING, Type, Union
+from types import ModuleType  # noqa: F401
+from typing import TYPE_CHECKING, Type, Union  # noqa: F401
 
 from libcloud.compute.types import OLD_CONSTANT_TO_NEW_MAPPING, Provider
 from libcloud.common.providers import get_driver as _get_provider_driver
@@ -26,7 +26,7 @@ from libcloud.compute.deprecated import DEPRECATED_DRIVERS
 
 if TYPE_CHECKING:
     # NOTE: This is needed to avoid having setup.py depend on requests
-    from libcloud.compute.base import NodeDriver
+    from libcloud.compute.base import NodeDriver  # noqa: F401
 
 __all__ = ["Provider", "DRIVERS", "get_driver"]
 

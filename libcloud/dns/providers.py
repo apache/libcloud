@@ -13,8 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from types import ModuleType
-from typing import TYPE_CHECKING, Type, Union
+from types import ModuleType  # noqa: F401
+from typing import TYPE_CHECKING, Type, Union  # noqa: F401
 
 from libcloud.dns.types import OLD_CONSTANT_TO_NEW_MAPPING, Provider
 from libcloud.common.providers import get_driver as _get_provider_driver
@@ -22,7 +22,7 @@ from libcloud.common.providers import set_driver as _set_provider_driver
 
 if TYPE_CHECKING:
     # NOTE: This is needed to avoid having setup.py depend on requests
-    from libcloud.dns.base import DNSDriver
+    from libcloud.dns.base import DNSDriver  # noqa: F401
 
 
 __all__ = ["DRIVERS", "get_driver", "set_driver"]
@@ -33,7 +33,6 @@ DRIVERS = {
     Provider.BUDDYNS: ("libcloud.dns.drivers.buddyns", "BuddyNSDNSDriver"),
     Provider.CLOUDFLARE: ("libcloud.dns.drivers.cloudflare", "CloudFlareDNSDriver"),
     Provider.DIGITAL_OCEAN: ("libcloud.dns.drivers.digitalocean", "DigitalOceanDNSDriver"),
-    Provider.DNSIMPLE: ("libcloud.dns.drivers.dnsimple", "DNSimpleDNSDriver"),
     Provider.DURABLEDNS: ("libcloud.dns.drivers.durabledns", "DurableDNSDriver"),
     Provider.GANDI: ("libcloud.dns.drivers.gandi", "GandiDNSDriver"),
     Provider.GANDI_LIVE: ("libcloud.dns.drivers.gandi_live", "GandiLiveDNSDriver"),
@@ -52,9 +51,9 @@ DRIVERS = {
     Provider.ROUTE53: ("libcloud.dns.drivers.route53", "Route53DNSDriver"),
     Provider.VULTR: ("libcloud.dns.drivers.vultr", "VultrDNSDriver"),
     Provider.WORLDWIDEDNS: ("libcloud.dns.drivers.worldwidedns", "WorldWideDNSDriver"),
-    Provider.ZERIGO: ("libcloud.dns.drivers.zerigo", "ZerigoDNSDriver"),
     Provider.ZONOMI: ("libcloud.dns.drivers.zonomi", "ZonomiDNSDriver"),
     # Deprecated
+    Provider.DNSIMPLE: ("libcloud.dns.drivers.dnsimple", "DNSimpleDNSDriver"),
     Provider.RACKSPACE_US: ("libcloud.dns.drivers.rackspace", "RackspaceUSDNSDriver"),
     Provider.RACKSPACE_UK: ("libcloud.dns.drivers.rackspace", "RackspaceUKDNSDriver"),
 }

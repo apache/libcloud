@@ -22,7 +22,6 @@
 
 import os
 import sys
-import codecs
 
 root_dir = sys.argv[1]
 
@@ -73,7 +72,7 @@ for root, dirs, files in os.walk(root_dir):
         print("Checking {}".format(path))
 
         try:
-            with codecs.open(path, encoding="utf-8", mode="r") as f:
+            with open(path, encoding="utf-8") as f:
                 content = f.read()
         except UnicodeDecodeError:
             files_not_decoded.add(path)

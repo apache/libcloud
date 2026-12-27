@@ -15,7 +15,7 @@
 
 __all__ = ["BaseRangeDownloadMockHttp"]
 
-from typing import Tuple
+from typing import Tuple  # noqa: F401
 
 from libcloud.test import MockHttp  # pylint: disable-msg=E0611
 

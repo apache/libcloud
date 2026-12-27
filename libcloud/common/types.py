@@ -14,11 +14,11 @@
 # limitations under the License.
 
 from enum import Enum
-from typing import Union, Callable, Optional, cast
+from typing import Union, Callable, Optional, cast  # noqa: F401
 
 if False:
     # Work around for MYPY for cyclic import problem
-    from libcloud.compute.base import BaseDriver
+    from libcloud.compute.base import BaseDriver  # noqa: F401
 
 __all__ = [
     "Type",

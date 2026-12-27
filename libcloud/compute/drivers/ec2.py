@@ -22,7 +22,7 @@ import copy
 import time
 import base64
 import warnings
-from typing import List
+from typing import List  # noqa: F401
 
 from libcloud.pricing import get_size_price
 from libcloud.utils.py3 import ET, b, basestring, ensure_string

@@ -13,15 +13,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from types import ModuleType
-from typing import TYPE_CHECKING, Type, Union
+from types import ModuleType  # noqa: F401
+from typing import TYPE_CHECKING, Type, Union  # noqa: F401
 
 from libcloud.storage.types import OLD_CONSTANT_TO_NEW_MAPPING, Provider
 from libcloud.common.providers import get_driver as _get_provider_driver
 from libcloud.common.providers import set_driver as _set_provider_driver
 
 if TYPE_CHECKING:
-    from libcloud.storage.base import StorageDriver
+    from libcloud.storage.base import StorageDriver  # noqa: F401
 
 DRIVERS = {
     Provider.DUMMY: ("libcloud.storage.drivers.dummy", "DummyStorageDriver"),

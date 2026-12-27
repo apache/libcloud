@@ -14,7 +14,7 @@
 # limitations under the License.
 
 import re
-from typing import Dict, List
+from typing import Dict, List  # noqa: F401
 from xml.etree import ElementTree as ET  # noqa
 
 from libcloud.common.base import XmlResponse, ConnectionUserAndKey

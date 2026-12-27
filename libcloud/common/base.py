@@ -20,7 +20,7 @@ import json
 import time
 import socket
 import binascii
-from typing import Any, Dict, Type, Union, Optional
+from typing import Any, Dict, Type, Union, Optional  # noqa: F401
 
 import libcloud
 from libcloud.http import LibcloudConnection, HttpLibResponseProxy
@@ -327,7 +327,7 @@ class Connection:
     port = 443
     timeout = None  # type: Optional[Union[int, float]]
     secure = 1
-    driver = None  # type: Type[BaseDriver]
+    driver = None  # type: Optional[Type[BaseDriver]]
     action = None
     cache_busting = False
     backoff = None
@@ -1041,7 +1041,7 @@ class ConnectionUserAndKey(ConnectionKey):
     Base connection class which accepts a ``user_id`` and ``key`` argument.
     """
 
-    user_id = None  # type: int
+    user_id = None  # type: Optional[int]
 
     def __init__(
         self,

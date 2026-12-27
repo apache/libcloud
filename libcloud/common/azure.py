@@ -67,7 +67,7 @@ class AzureResponse(XmlResponse):
             body = self.parse_body()
 
             # pylint: disable=no-member
-            if type(body) == ET.Element:
+            if type(body) is ET.Element:
                 code = body.findtext(fixxpath(xpath="Code"))
                 message = body.findtext(fixxpath(xpath="Message"))
                 message = message.split("\n")[0]

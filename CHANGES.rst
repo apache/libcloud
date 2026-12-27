@@ -8,6 +8,13 @@ Changes in Apache Libcloud 4.0.0
 Common
 ~~~~~~
 
+- Raise a clear ``ValueError`` when OpenStack Identity returns no projects for
+  a user, instead of failing with an ``IndexError`` while selecting the first
+  project.
+
+  (#2267)
+  [Miguel Caballer - @micafer]
+
 - Remove obsolete Dimension Data (Compute, Backup, and Load Balancer) and
   Internet Solutions (Compute) drivers, along with their associated documentation
   and tests.
@@ -36,6 +43,13 @@ Common
   (#2152)
   [Miguel Caballer - @micafer]
 
+- [Utils] Fix ``str2dicts`` turning a line without a value, such as ``vnc``,
+  into a bogus ``{"vn": "vnc"}`` entry. The check for a missing space compared
+  the ``str.find`` result against 0 instead of -1. Such lines are now skipped
+  as intended. This affects responses parsed by the CloudSigma 1.0 driver.
+  (#2246)
+  [@aad1tyaaaaa]
+
 - [Utils] Fix ``is_valid_ip_address`` raising ``ValueError`` instead of
   returning ``False`` for an address containing an embedded null byte
   (e.g. ``"1.2.3.4\x00"``). ``socket.inet_pton`` raises ``ValueError`` rather
@@ -43,12 +57,25 @@ Common
   (#2185)
   [Ashish - @Ashishjob]
 
+- [Utils] Fix ``parse_date`` returning a timestamp one microsecond short for
+  some fractional seconds (e.g. ``.000249`` was parsed as 248 microseconds),
+  because the fraction went through a float.
+  (#2243)
+  [@aad1tyaaaaa]
+
 - [Utils] Fix ``get_pubkey_openssh_fingerprint`` returning a wrong fingerprint
   for Ed25519 keys and raising ``binascii.Error`` for ECDSA keys. The function
   assumed a 7 character ``ssh-rsa`` key type prefix. This also affects the
   ``fingerprint`` attribute of key pairs returned by the Vultr driver.
   (#2229)
   [0z5a - @0z5a]
+
+- [Utils] Fix ``parse_date`` raising ``TypeError`` for valid ISO 8601 strings
+  without a time or without seconds, such as ``2020-01-01`` or
+  ``2020-01-01T10:20Z``. Missing time fields now default to zero (and a
+  missing month or day to 1), as in upstream pyiso8601.
+  (#2245)
+  [@aad1tyaaaaa]
 
 Compute
 ~~~~~~~
@@ -131,6 +158,11 @@ Compute
 Storage
 ~~~~~~~
 
+- [Local Storage] Skip objects outside the requested prefix before reading their
+  filesystem metadata.
+  (#2241)
+  [Ishu Patel - @ishu7w]
+
 - [Storage] Fix ``upload_object_via_stream`` failing with ``UnicodeEncodeError``
   or uploading truncated data when the stream yields text (e.g. a file opened
   in text mode) which contains non-ASCII characters. Text is now encoded as
@@ -205,6 +237,32 @@ Storage
 
 DNS
 ~~~
+
+- [DNS] Normalize zone and record names consistently across drivers. ``Record.name``
+  is now relative to its zone, while ``Record.hostname`` and ``Record.fqdn`` expose
+  the complete hostname without and with a trailing dot, respectively. DNS drivers
+  accept apex and fully qualified names consistently, with request tests covering
+  the names sent to providers. This changes the public ``Zone.domain`` and
+  ``Record.name`` representation to unrooted zones and zone-relative record names;
+  callers relying on rooted ``Zone.domain`` or absolute ``Record.name`` values
+  must use ``Zone.rooted()``, ``Record.hostname`` or ``Record.fqdn`` instead.
+  Apex names are now represented by the empty string rather than provider markers
+  such as ``@``. Generated and provider-specific record identifiers may change
+  when names are normalized; callers should treat ``Record.id`` as opaque and
+  obtain it from the driver instead of constructing or persisting assumptions
+  about its format. Partial updates to multi-value RRsets retain sibling values
+  and existing per-record attributes rather than replacing the complete set with
+  only the changed value. The unsupported Zerigo DNS driver has been removed.
+  Use of RcodeZero API v1 is deprecated. The driver defaults to API v2, which
+  remains supported; explicitly select ``api_version="v1"`` only for legacy
+  deployments while it remains available. The DNSimple driver is also
+  deprecated; it only implements API v1, which DNSimple permanently shut down
+  on May 31, 2018. The driver remains available under the deprecated providers
+  for compatibility, but it cannot successfully communicate with the service.
+  Migrate to a supported DNS driver.
+  (GITHUB-2065)
+
+  [Aaron Sierra - @aaron-sierra, Miguel Caballer - @micafer]
 
 - [Route53] Fix ``delete_record`` failing with ``RecordDoesNotExistError`` for
   records which are part of a multi value record set (e.g. MX). Route53 only

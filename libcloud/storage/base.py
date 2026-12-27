@@ -24,12 +24,12 @@ import errno
 import hashlib
 import os.path  # pylint: disable-msg=W0404
 import warnings
-from typing import Dict, List, Type, Iterator, Optional
+from typing import Dict, List, Type, Iterator, Optional  # noqa: F401
 from os.path import join as pjoin
 
 import libcloud.utils.files
 from libcloud.utils.py3 import b, httplib
-from libcloud.common.base import BaseDriver, Connection, ConnectionUserAndKey
+from libcloud.common.base import BaseDriver, Connection, ConnectionUserAndKey  # noqa: F401
 from libcloud.common.types import LibcloudError
 from libcloud.storage.types import ObjectDoesNotExistError
 
@@ -274,7 +274,7 @@ class StorageDriver(BaseDriver):
     """
 
     connectionCls = ConnectionUserAndKey  # type: Type[Connection]
-    name = None  # type: str
+    name = None  # type: Optional[str]
     hash_type = "md5"  # type: str
     supports_chunked_encoding = False  # type: bool
 

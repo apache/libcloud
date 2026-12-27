@@ -25,7 +25,7 @@ import time
 import uuid
 import hashlib
 import warnings
-from typing import Union, Optional
+from typing import Union, Optional  # noqa: F401
 from datetime import datetime
 
 from libcloud.common.types import LibcloudError
