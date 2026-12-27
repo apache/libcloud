@@ -149,7 +149,7 @@ class GoogleDNSDriver(DNSDriver):
         except ResourceNotFoundError:
             raise ZoneDoesNotExistError(value="", driver=self.connection.driver, zone_id=zone_id)
 
-        if len(response["rrsets"]) > 0:
+        if response.get("rrsets"):
             return self._to_record(response["rrsets"][0], zone)
 
         raise RecordDoesNotExistError(value="", driver=self.connection.driver, record_id=record_id)
@@ -338,7 +338,7 @@ class GoogleDNSDriver(DNSDriver):
 
         if response.success():
             nextpage = response.object.get("nextPageToken", None)
-            items = transform_func(response.object.get(r_key), **kwargs)
+            items = transform_func(response.object.get(r_key, []), **kwargs)
             exhausted = False if nextpage is not None else True
 
             return items, nextpage, exhausted
