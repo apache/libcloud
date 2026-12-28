@@ -158,6 +158,10 @@ Compute
 Storage
 ~~~~~~~
 
+- [S3] Add support for ``ap-south-2`` region.
+  (#2287)
+  [@thakurnishu]
+
 - [Local Storage] Skip objects outside the requested prefix before reading their
   filesystem metadata.
   (#2241)
