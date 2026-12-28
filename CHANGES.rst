@@ -168,6 +168,13 @@ Storage
   (GITHUB-2223)
   [Rahul - @raamrutsagarb25-tech]
 
+- [S3] Add support for the ``ap-east-1``, ``ap-east-2``, ``ap-southeast-3``,
+  ``ap-southeast-4``, ``ap-southeast-5``, ``ap-southeast-6``,
+  ``ap-southeast-7``, ``ca-west-1``, ``eu-central-2``, ``eu-south-2``,
+  ``il-central-1``, ``mx-central-1`` and ``sa-west-1`` regions.
+  (#2288)
+  [@SuhrudhC]
+
 - [S3] Fix ``get_object_cdn_url`` computing invalid signatures when using
   a non-standard port
   (#2222)
