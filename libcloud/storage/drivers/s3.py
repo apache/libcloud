@@ -99,6 +99,7 @@ REGION_TO_HOST_MAP = {
     "eu-south-1": "s3.eu-south-1.amazonaws.com",
     "eu-central-1": S3_EU_CENTRAL_HOST,
     "ap-south-1": S3_AP_SOUTH_HOST,
+    "ap-south-2": "s3.ap-south-2.amazonaws.com",
     "ap-southeast-1": S3_AP_SOUTHEAST_HOST,
     "ap-southeast-2": S3_AP_SOUTHEAST2_HOST,
     "ap-northeast-1": S3_AP_NORTHEAST1_HOST,
