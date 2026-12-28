@@ -1415,6 +1415,27 @@ class S3Tests(unittest.TestCase):
         driver4 = S3StorageDriver(*self.driver_args, host="host2.bar.com")
         self.assertEqual(driver4.connection.host, "host2.bar.com")
 
+    def test_regions_use_regional_endpoint(self):
+        regions = [
+            "ap-east-1",
+            "ap-east-2",
+            "ap-southeast-3",
+            "ap-southeast-4",
+            "ap-southeast-5",
+            "ap-southeast-6",
+            "ap-southeast-7",
+            "ca-west-1",
+            "eu-central-2",
+            "eu-south-2",
+            "il-central-1",
+            "mx-central-1",
+            "sa-west-1",
+        ]
+
+        for region in regions:
+            driver = S3StorageDriver(*self.driver_args, region=region)
+            self.assertEqual(driver.connection.host, "s3.%s.amazonaws.com" % (region))
+
     def test_deprecated_driver_class_per_region(self):
         driver = S3USWestStorageDriver(*self.driver_args)
         self.assertEqual(driver.region, "us-west-1")
