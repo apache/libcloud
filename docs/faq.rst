@@ -85,21 +85,25 @@ Ideally, the proposal should also contain a prototype of a driver for at least
 two different providers. This helps us make sure that the API you have designed
 is not biased towards a single provider.
 
-How do I obtain Libcloud version?
----------------------------------
+How do I check the Libcloud version?
+------------------------------------
 
-You can obtain currently active Libcloud version by accessing the
-``libcloud.__version__`` variable.
-
-Example #1 (command line):
+Use ``libcloud.__version__`` to get the full version string.
 
 .. sourcecode:: bash
 
-    python -c "import libcloud ; print libcloud.__version__"
+    python -c "import libcloud; print(libcloud.__version__)"
 
-Example #2 (code):
+For numeric comparisons, ``libcloud.__version_tuple__`` provides the major,
+minor and patch numbers as integers.
 
 .. sourcecode:: python
 
     import libcloud
-    libcloud.__version__
+
+    if libcloud.__version_tuple__ >= (3, 9, 0):
+        print("Libcloud release series 3.9.0 or newer")
+
+The tuple omits suffixes. For example, both ``4.0.0.dev0`` and ``4.0.0``
+produce ``(4, 0, 0)``. Use the full version string with a version parser
+when you need to distinguish development builds from final releases.

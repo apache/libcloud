@@ -17,9 +17,11 @@
 libcloud provides a unified interface to the cloud computing resources.
 
 :var __version__: Current version of libcloud
+:var __version_tuple__: Numeric (major, minor, patch) release, excluding version suffixes
 """
 
 import os
+import re
 import atexit
 import codecs
 
@@ -37,9 +39,10 @@ try:
 except ImportError:
     have_requests = False
 
-__all__ = ["__version__", "enable_debug"]
+__all__ = ["__version__", "__version_tuple__", "enable_debug"]
 
 __version__ = "4.0.0.dev0"
+__version_tuple__: tuple[int, ...] = tuple(map(int, re.findall(r"\d+", __version__)[:3]))
 
 
 def enable_debug(fo):

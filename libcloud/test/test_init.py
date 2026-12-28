@@ -50,6 +50,16 @@ class TestUtils(unittest.TestCase):
             paramiko_logger.handlers = []
             paramiko_logger.setLevel(logging.INFO)
 
+    def test_version_tuple(self) -> None:
+        """The numeric release components match the version string without its suffix."""
+        release = libcloud.__version_tuple__
+        self.assertIsInstance(release, tuple)
+        self.assertEqual(len(release), 3)
+        for component in release:
+            self.assertIsInstance(component, int)
+        major, minor, patch = release
+        self.assertRegex(libcloud.__version__, rf"^{major}\.{minor}\.{patch}(?:\D|$)")
+
     @mock.patch.dict(os.environ, {"LIBCLOUD_DEBUG": ""}, clear=True)
     @pytest.mark.serial
     def test_init_once_and_no_debug_mode(self):
