@@ -2156,7 +2156,7 @@ class VCloud_1_5_NodeDriver(VCloudNodeDriver):
             for item in res.object.findall(fixxpath(res.object, "Item")):
                 # Clean Items from unnecessary stuff
 
-                for elem in item:
+                for elem in list(item):
                     if elem.tag == "%sInstanceID" % rasd_ns:
                         existing_ids.append(int(elem.text))
 

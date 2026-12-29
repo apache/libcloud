@@ -708,7 +708,7 @@ class CloudSigma_1_0_NodeDriver(CloudSigmaNodeDriver):
 
     def _get_node(self, node_id):
         nodes = self.list_nodes()
-        node = [node for node in nodes if node.id == node.id]
+        node = [node for node in nodes if node.id == node_id]
 
         if not node:
             raise CloudSigmaException("Node with id %s does not exist" % (node_id))
