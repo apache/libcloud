@@ -41,6 +41,39 @@ class GoDaddyTests(unittest.TestCase):
         payload = self.driver._format_record(None, RecordType.A, "192.0.2.1", None)
         self.assertEqual(payload["name"], "@")
 
+    def test_record_type_map_maps_ns_to_ns(self):
+        self.assertEqual(self.driver.RECORD_TYPE_MAP[RecordType.NS], "NS")
+        for record_type, provider_type in self.driver.RECORD_TYPE_MAP.items():
+            self.assertEqual(provider_type, record_type)
+
+    def test_create_ns_record(self):
+        zone = Zone(
+            id="177184419",
+            domain="aperture-platform.com",
+            type="master",
+            ttl=None,
+            driver=self.driver,
+        )
+        record = self.driver.create_record(
+            zone=zone,
+            name="",
+            type=RecordType.NS,
+            data="ns1.example.com",
+        )
+
+        sent = GoDaddyMockHttp.history.pop()
+        self.assertEqual(sent.method, "PATCH")
+        self.assertEqual(sent.url, "/v1/domains/aperture-platform.com/records")
+        data = sent.json[0]
+        self.assertEqual(data["type"], "NS")
+        self.assertEqual(data["name"], "@")
+        self.assertEqual(data["data"], "ns1.example.com")
+
+        self.assertEqual(record.id, "@:NS")
+        self.assertEqual(record.name, "")
+        self.assertEqual(record.type, RecordType.NS)
+        self.assertEqual(record.data, "ns1.example.com")
+
     def test_list_zones(self):
         zones = self.driver.list_zones()
 
@@ -97,6 +130,10 @@ class GoDaddyTests(unittest.TestCase):
         self.assertEqual(records[0].name, "")
         self.assertEqual(records[0].data, "50.63.202.42")
         self.assertEqual(records[0].id, "@:A")
+
+        ns_records = [r for r in records if r.type == RecordType.NS]
+        self.assertEqual(len(ns_records), 2)
+        self.assertEqual(ns_records[0].id, "@:NS")
 
     def test_get_record(self):
         record = self.driver.get_record("aperture-platform.com", "www:A")

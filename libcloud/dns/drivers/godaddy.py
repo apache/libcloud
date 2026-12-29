@@ -129,7 +129,7 @@ class GoDaddyDNSDriver(DNSDriver):
         RecordType.AAAA: "AAAA",
         RecordType.CNAME: "CNAME",
         RecordType.MX: "MX",
-        RecordType.NS: "SPF",
+        RecordType.NS: "NS",
         RecordType.SRV: "SRV",
         RecordType.TXT: "TXT",
     }
