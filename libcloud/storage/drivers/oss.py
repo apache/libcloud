@@ -25,6 +25,7 @@ from hashlib import sha1
 from libcloud.utils.py3 import ET, b, httplib, tostring, urlquote, urlencode
 from libcloud.utils.xml import findtext, fixxpath
 from libcloud.common.base import RawResponse, XmlResponse, ConnectionUserAndKey
+from libcloud.utils.files import CHUNK_SIZE as DOWNLOAD_CHUNK_SIZE
 from libcloud.utils.files import read_in_chunks
 from libcloud.common.types import LibcloudError, InvalidCredsError, MalformedResponseError
 from libcloud.storage.base import Object, Container, StorageDriver
@@ -219,6 +220,7 @@ class OSSConnection(ConnectionUserAndKey):
         method="GET",
         raw=False,
         container=None,
+        stream: bool = False,
     ):
         self.host = "{}.{}".format(self._default_location, self._domain)
         self._container = container
@@ -238,6 +240,7 @@ class OSSConnection(ConnectionUserAndKey):
             headers=headers,
             method=method,
             raw=raw,
+            stream=stream,
         )
 
 
@@ -432,14 +435,17 @@ class OSSStorageDriver(StorageDriver):
     def download_object_as_stream(self, obj, chunk_size=None):
         obj_path = self._get_object_path(obj.container, obj.name)
         response = self.connection.request(
-            obj_path, method="GET", raw=True, container=obj.container
+            obj_path, method="GET", raw=True, stream=True, container=obj.container
         )
 
         return self._get_object(
             obj=obj,
             callback=read_in_chunks,
             response=response,
-            callback_kwargs={"iterator": response.response, "chunk_size": chunk_size},
+            callback_kwargs={
+                "iterator": response.iter_content(chunk_size or DOWNLOAD_CHUNK_SIZE),
+                "chunk_size": chunk_size,
+            },
             success_status_code=httplib.OK,
         )
 
