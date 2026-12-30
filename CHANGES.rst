@@ -263,6 +263,12 @@ DNS
   (GITHUB-1831)
   [Sanjay Santhanam - @Sanjays2402]
 
+- [Zonomi] Fix ``ex_convert_to_secondary()`` and ``ex_convert_to_master()``
+  returning ``True`` when the API reports an error other than a missing zone.
+  The error is now raised.
+  (#2295)
+  [@ishyverma]
+
 - [Cloudflare] Fix ``list_record_types`` advertising the unsupported ``URL``
   record type instead of ``LOC``. The ``RECORD_TYPE_MAP`` entry was keyed on
   ``RecordType.URL`` while its value was ``"LOC"``; the key is now

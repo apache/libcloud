@@ -26,6 +26,7 @@ from libcloud.dns.types import (
 )
 from libcloud.utils.py3 import httplib
 from libcloud.test.secrets import DNS_PARAMS_ZONOMI
+from libcloud.common.zonomi import ZonomiException
 from libcloud.dns.drivers.zonomi import ZonomiDNSDriver
 from libcloud.test.file_fixtures import DNSFileFixtures
 
@@ -332,6 +333,15 @@ class ZonomiTests(unittest.TestCase):
         else:
             self.fail("Exception was not thrown.")
 
+    def test_convert_other_error_is_raised(self):
+        ZonomiMockHttp.type = "CONVERT_OTHER_ERROR"
+
+        with self.assertRaisesRegex(ZonomiException, "Something else went wrong"):
+            self.driver.ex_convert_to_secondary(self.test_zone, "1.2.3.4")
+
+        with self.assertRaisesRegex(ZonomiException, "Something else went wrong"):
+            self.driver.ex_convert_to_master(self.test_zone)
+
     def test_convert_to_master(self):
         zone = self.test_zone
         result = self.driver.ex_convert_to_master(zone)
@@ -422,6 +432,14 @@ class ZonomiMockHttp(MockHttp):
 
     def _app_dns_converttosecondary_jsp_COULDNT_CONVERT(self, method, url, body, headers):
         body = self.fixtures.load("couldnt_convert.xml")
+        return (httplib.OK, body, {}, httplib.responses[httplib.OK])
+
+    def _app_dns_converttosecondary_jsp_CONVERT_OTHER_ERROR(self, method, url, body, headers):
+        body = "<error>ERROR: Something else went wrong.</error>"
+        return (httplib.OK, body, {}, httplib.responses[httplib.OK])
+
+    def _app_dns_converttomaster_jsp_CONVERT_OTHER_ERROR(self, method, url, body, headers):
+        body = "<error>ERROR: Something else went wrong.</error>"
         return (httplib.OK, body, {}, httplib.responses[httplib.OK])
 
     def _app_dns_converttomaster_jsp(self, method, url, body, headers):

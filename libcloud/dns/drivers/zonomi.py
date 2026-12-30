@@ -263,6 +263,7 @@ class ZonomiDNSDriver(DNSDriver):
         except ZonomiException as e:
             if "ERROR: Could not find" in e.message:
                 raise ZoneDoesNotExistError(zone_id=zone.id, driver=self, value=e.message)
+            raise e
         return True
 
     def ex_convert_to_master(self, zone):
@@ -281,6 +282,7 @@ class ZonomiDNSDriver(DNSDriver):
         except ZonomiException as e:
             if "ERROR: Could not find" in e.message:
                 raise ZoneDoesNotExistError(zone_id=zone.id, driver=self, value=e.message)
+            raise e
         return True
 
     def _to_zone(self, item):
