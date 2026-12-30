@@ -1079,6 +1079,58 @@ class S3Tests(unittest.TestCase):
         finally:
             self.driver_type._upload_object = old_func
 
+    def _upload_with_error_response(self, body, status=httplib.NOT_FOUND, **kwargs):
+        container = Container(name="foo_bar_container", extra={}, driver=self.driver)
+
+        def upload_error(self, method, url, req_body, headers):
+            return (status, body, {}, httplib.responses[status])
+
+        with mock.patch.object(
+            self.mock_response_klass,
+            "_foo_bar_container_foo_test_upload_ERROR",
+            upload_error,
+            create=True,
+        ):
+            self.mock_response_klass.type = "ERROR"
+            with self.assertRaises(LibcloudError) as cm:
+                self.driver.upload_object(
+                    file_path=os.path.abspath(__file__),
+                    container=container,
+                    object_name="foo_test_upload",
+                    **kwargs,
+                )
+
+        self.assertNotIsInstance(cm.exception, ObjectHashMismatchError)
+        return cm.exception.value
+
+    def test_upload_object_error_response(self):
+        # The error returned by the server is reported, not a hash mismatch
+        body = (
+            '<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchBucket</Code>'
+            "<Message>The specified bucket does not exist</Message></Error>"
+        )
+        expected = (
+            "Unexpected status code, status_code=404: "
+            "The specified bucket does not exist (NoSuchBucket)"
+        )
+
+        for verify_hash in (True, False):
+            with self.subTest(verify_hash=verify_hash):
+                value = self._upload_with_error_response(body, verify_hash=verify_hash)
+                self.assertEqual(value, expected)
+
+    def test_upload_object_error_response_without_details(self):
+        bodies = {
+            "empty": "",
+            "not XML": "<html><body>Bad request<br></body></html>",
+            "XML without a code": "<html><body>Bad request</body></html>",
+        }
+
+        for name, body in bodies.items():
+            with self.subTest(name):
+                value = self._upload_with_error_response(body, status=httplib.BAD_REQUEST)
+                self.assertEqual(value, "Unexpected status code, status_code=400")
+
     def test_upload_object_invalid_hash_kms_encryption(self):
         # Hash check should be skipped when AWS KMS server side encryption is
         # used
