@@ -331,7 +331,11 @@ class AzureConnection(ConnectionUserAndKey):
 
         for header in special_header_keys:
             header = header.lower()  # Just for safety
-            if header in headers:
+            if header == "content-length" and not is_old_api and headers.get(header) == "0":
+                # Since version 2015-02-21, a zero Content-Length is signed as an empty string
+                # https://learn.microsoft.com/en-us/rest/api/storageservices/authorize-with-shared-key#content-length-header-in-version-2015-02-21-and-later
+                special_header_values.append("")
+            elif header in headers:
                 special_header_values.append(headers[header])
             elif header == "content-length" and is_change and is_old_api:
                 # For old API versions, the Content-Length header must be '0'
