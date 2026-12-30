@@ -105,7 +105,7 @@ def get_pricing(driver_type, driver_name, pricing_file_path=None, cache_all=Fals
     cache_all = cache_all or CACHE_ALL_PRICING_DATA
 
     if driver_type not in VALID_PRICING_DRIVER_TYPES:
-        raise AttributeError("Invalid driver type: %s", driver_type)
+        raise AttributeError("Invalid driver type: %s" % driver_type)
 
     if driver_name in PRICING_DATA[driver_type]:
         return PRICING_DATA[driver_type][driver_name]

@@ -276,6 +276,12 @@ class VCloud_1_5_Tests(unittest.TestCase, TestCaseMixin):
         self.assertRaises(ValueError, self.driver._validate_vm_names, [".hostname"])
         self.assertRaises(ValueError, self.driver._validate_vm_names, ["-hostname"])
 
+    def test_validate_vm_disk_size_negative(self):
+        with self.assertRaises(ValueError) as context:
+            self.driver._validate_vm_disk_size(-1)
+
+        self.assertEqual(str(context.exception), "-1 is not a valid vApp VM disk space value")
+
     def test_change_vm_names(self):
         self.driver._change_vm_names(
             "/api/vApp/vapp-8c57a5b6-e61b-48ca-8a78-3b70ee65ef6a",

@@ -1993,7 +1993,7 @@ class VCloud_1_5_NodeDriver(VCloudNodeDriver):
         if vm_disk is None:
             return
         elif int(vm_disk) < 0:
-            raise ValueError("%s is not a valid vApp VM disk space value", vm_disk)
+            raise ValueError("%s is not a valid vApp VM disk space value" % vm_disk)
 
     @staticmethod
     def _validate_vm_script(vm_script):
