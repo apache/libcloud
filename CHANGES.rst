@@ -168,6 +168,11 @@ Storage
   (GITHUB-2223)
   [Rahul - @raamrutsagarb25-tech]
 
+- [S3] Report the error returned by the server, such as ``NoSuchBucket``, when
+  ``upload_object`` fails, instead of raising ``ObjectHashMismatchError``.
+  (GITHUB-1607)
+  [Mansur Akhmadi - @mansur-akhmadi]
+
 - [S3] Fix ``get_object_cdn_url`` computing invalid signatures when using
   a non-standard port
   (#2222)

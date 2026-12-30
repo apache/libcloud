@@ -33,7 +33,7 @@ from libcloud.common.aws import (
 )
 from libcloud.common.base import RawResponse, ConnectionUserAndKey
 from libcloud.utils.files import read_in_chunks
-from libcloud.common.types import LibcloudError, InvalidCredsError
+from libcloud.common.types import LibcloudError, InvalidCredsError, MalformedResponseError
 from libcloud.storage.base import Object, Container, StorageDriver
 from libcloud.storage.types import (
     ContainerError,
@@ -984,6 +984,10 @@ class BaseS3StorageDriver(StorageDriver):
         )
 
         response = result_dict["response"]
+
+        if response.status != httplib.OK:
+            raise LibcloudError(self._get_upload_error_message(response), driver=self)
+
         bytes_transferred = result_dict["bytes_transferred"]
         headers = response.headers
         server_hash = headers.get("etag", "").replace('"', "")
@@ -1005,23 +1009,39 @@ class BaseS3StorageDriver(StorageDriver):
                 object_name=object_name,
                 driver=self,
             )
-        elif response.status == httplib.OK:
-            obj = Object(
-                name=object_name,
-                size=bytes_transferred,
-                hash=server_hash,
-                extra={"acl": acl},
-                meta_data=meta_data,
-                container=container,
-                driver=self,
-            )
 
-            return obj
-        else:
-            raise LibcloudError(
-                "Unexpected status code, status_code=%s" % (response.status),
-                driver=self,
-            )
+        return Object(
+            name=object_name,
+            size=bytes_transferred,
+            hash=server_hash,
+            extra={"acl": acl},
+            meta_data=meta_data,
+            container=container,
+            driver=self,
+        )
+
+    def _get_upload_error_message(self, response):
+        """
+        Return the message for a failed upload, including the error code and
+        message from the response body if there is one.
+        """
+        msg = "Unexpected status code, status_code=%s" % (response.status)
+
+        if not response.body:
+            return msg
+
+        try:
+            element = response.parse_body()
+        except MalformedResponseError:
+            # E.g. an HTML error page from a proxy
+            return msg
+
+        code, message = response._parse_error_details(element=element)
+
+        if not code:
+            return msg
+
+        return "{}: {} ({})".format(msg, message, code)
 
     def _put_object_multipart(
         self,
