@@ -371,13 +371,16 @@ class AtmosDriver(StorageDriver):
 
     def download_object_as_stream(self, obj, chunk_size=None):
         path = self._namespace_path(obj.container.name + "/" + obj.name)
-        response = self.connection.request(path, method="GET", raw=True)
+        response = self.connection.request(path, method="GET", raw=True, stream=True)
 
         return self._get_object(
             obj=obj,
             callback=read_in_chunks,
             response=response,
-            callback_kwargs={"iterator": response.response, "chunk_size": chunk_size},
+            callback_kwargs={
+                "iterator": response.iter_content(chunk_size or CHUNK_SIZE),
+                "chunk_size": chunk_size,
+            },
             success_status_code=httplib.OK,
         )
 

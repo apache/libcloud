@@ -292,8 +292,15 @@ class AtmosTests(unittest.TestCase):
             driver=self.driver,
         )
 
-        stream = self.driver.download_object_as_stream(obj=obj, chunk_size=None)
-        self.assertTrue(hasattr(stream, "__iter__"))
+        for chunk_size, expected in ((None, [1000]), (400, [400, 400, 200])):
+            with self.subTest(chunk_size=chunk_size):
+                stream = self.driver.download_object_as_stream(obj=obj, chunk_size=chunk_size)
+                self.assertEqual(self.driver.connection.connection.response.raw.tell(), 0)
+                for size in expected:
+                    chunk = next(stream)
+                    self.assertIsInstance(chunk, bytes)
+                    self.assertEqual(len(chunk), size)
+                self.assertRaises(StopIteration, next, stream)
 
     def test_download_object_as_stream_escaped(self):
         container = Container(name="foo & bar_container", extra={}, driver=self.driver)

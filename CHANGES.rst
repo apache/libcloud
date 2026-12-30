@@ -158,6 +158,11 @@ Compute
 Storage
 ~~~~~~~
 
+- [Aliyun OSS, Atmos] Fix ``download_object_as_stream`` returning the entire
+  object repeatedly instead of yielding chunks and stopping at the end.
+  (#1563)
+  [@ViralSakdecha]
+
 - [Local Storage] Skip objects outside the requested prefix before reading their
   filesystem metadata.
   (#2241)
