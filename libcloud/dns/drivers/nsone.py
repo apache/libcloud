@@ -221,6 +221,7 @@ class NsOneDNSDriver(DNSDriver):
         :type extra: ``dict``
         :return: :class:`Record`
         """
+        extra = extra or {}
         record_name = zone.hostname(name)
 
         action = "/v1/zones/{}/{}/{}".format(zone.domain, record_name, type)
@@ -235,7 +236,7 @@ class NsOneDNSDriver(DNSDriver):
             "domain": record_name,
             "zone": zone.domain,
         }
-        if extra is not None and extra.get("answers"):
+        if extra.get("answers"):
             raw_data["answers"] = extra.get("answers")
         post_data = json.dumps(raw_data)
         try:

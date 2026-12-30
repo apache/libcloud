@@ -284,6 +284,21 @@ class NsOneTests(unittest.TestCase):
         self.assertEqual(arecord.type, RecordType.A)
         self.assertEqual(arecord.data, ["127.0.0.1"])
 
+    def test_create_mx_record_priority(self):
+        NsOneMockHttp.type = "CREATE_RECORD_SUCCESS"
+
+        for kwargs, priority in (({}, 10), ({"extra": {"priority": 0}}, 0)):
+            with self.subTest(kwargs=kwargs):
+                record = self.driver.create_record(
+                    "", self.test_zone, RecordType.MX, "mail.test.com", **kwargs
+                )
+
+                sent = NsOneMockHttp.history.pop()
+                self.assertEqual(sent.url, "/v1/zones/test.com/test.com/MX")
+                self.assertEqual(sent.json["answers"], [{"answer": [priority, "mail.test.com"]}])
+                self.assertEqual(record.type, RecordType.MX)
+                self.assertEqual(record.data, [priority, "mail.test.com"])
+
     def test_create_record_already_exists(self):
         NsOneMockHttp.type = "CREATE_RECORD_ALREADY_EXISTS"
         try:
@@ -490,6 +505,10 @@ class NsOneMockHttp(MockHttp):
 
     def _v1_zones_example_com_GET_RECORD_DOES_NOT_EXIST(self, method, url, body, headers):
         return self._v1_zones_example_com_GET_RECORD_SUCCESS(method, url, body, headers)
+
+    def _v1_zones_test_com_test_com_MX_CREATE_RECORD_SUCCESS(self, method, url, body, headers):
+        # The API returns the record it was sent
+        return httplib.OK, body, {}, httplib.responses[httplib.OK]
 
     def _v1_zones_test_com_test_com_A_CREATE_RECORD_SUCCESS(self, method, url, body, headers):
         body = self.fixtures.load("create_record_success.json")

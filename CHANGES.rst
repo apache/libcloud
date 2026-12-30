@@ -278,6 +278,11 @@ DNS
   (GITHUB-2216)
   [Hisernberg - @Hisernberg]
 
+- [NsOne] Fix ``create_record()`` raising ``AttributeError`` for MX records when
+  ``extra`` is not provided. The default priority of 10 is now used.
+  (#2294)
+  [@ishyverma]
+
 Container
 ~~~~~~~~~
 
