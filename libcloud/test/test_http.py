@@ -13,12 +13,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import io
 import os
 import sys
+import json
 import time
 import random
 import os.path
 import platform
+import tempfile
 import warnings
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -156,6 +159,57 @@ class HttpLayerTestCase(unittest.TestCase):
         self.assertEqual(connection.response.status_code, httplib.OK)
         self.assertEqual(connection.response.content, b"/test/prepared-request-3")
 
+    def _put_and_get_received(self, body):
+        connection = LibcloudConnection(host=self.listen_host, port=self.listen_port)
+        connection.prepared_request(method="PUT", url="/test/received", body=body, raw=True)
+
+        self.assertEqual(connection.response.status_code, httplib.OK)
+        return connection.response.json()
+
+    @unittest.skipIf(no_network(), "Network is disabled")
+    def test_prepared_request_empty_file_chunked_encoding_not_used(self):
+        expected = {"length": "0", "encoding": None, "body": ""}
+
+        with tempfile.TemporaryFile() as fobj:
+            self.assertEqual(self._put_and_get_received(fobj), expected)
+
+        self.assertEqual(self._put_and_get_received(io.BytesIO()), expected)
+
+    @unittest.skipIf(no_network(), "Network is disabled")
+    def test_prepared_request_file_is_sent_from_current_position(self):
+        with tempfile.TemporaryFile() as fobj:
+            fobj.write(b"test body")
+
+            for position, body in [(0, "test body"), (5, "body")]:
+                fobj.seek(position)
+                expected = {"length": str(len(body)), "encoding": None, "body": body}
+                self.assertEqual(self._put_and_get_received(fobj), expected)
+
+    @unittest.skipIf(no_network(), "Network is disabled")
+    def test_prepared_request_already_read_file_is_not_sent_as_empty(self):
+        # When a failed upload is retried, the file has already been read. Sending
+        # it with "Content-Length: 0" would replace the object with an empty one.
+        with tempfile.TemporaryFile() as fobj:
+            fobj.write(b"test body")
+
+            received = self._put_and_get_received(fobj)
+
+        self.assertIsNone(received["length"])
+        self.assertEqual(received["encoding"], "chunked")
+
+    @unittest.skipIf(no_network(), "Network is disabled")
+    def test_prepared_request_unknown_length_uses_chunked_encoding(self):
+        expected = {"length": None, "encoding": "chunked", "body": "test body"}
+
+        self.assertEqual(self._put_and_get_received(iter([b"test ", b"body"])), expected)
+
+        read_fd, write_fd = os.pipe()
+        os.write(write_fd, b"test body")
+        os.close(write_fd)
+
+        with os.fdopen(read_fd, "rb") as fobj:
+            self.assertEqual(self._put_and_get_received(fobj), expected)
+
     @unittest.skipIf(no_network(), "Network is disabled")
     def test_request_custom_timeout_no_timeout(self):
         def response_hook(*args, **kwargs):
@@ -225,6 +279,28 @@ class MockHTTPServerRequestHandler(BaseHTTPRequestHandler):
         else:
             self.send_response(requests.codes.internal_server_error)
             self.end_headers()
+
+    def do_PUT(self):
+        # Report back how the request body was framed and what it contained
+        length = self.headers["Content-Length"]
+        encoding = self.headers["Transfer-Encoding"]
+        body = b""
+
+        if encoding == "chunked":
+            while True:
+                size = int(self.rfile.readline(), 16)
+                body += self.rfile.read(size)
+                self.rfile.readline()
+                if size == 0:
+                    break
+        else:
+            body = self.rfile.read(int(length))
+
+        self.send_response(requests.codes.ok)
+        self.end_headers()
+
+        received = {"length": length, "encoding": encoding, "body": body.decode("utf-8")}
+        self.wfile.write(json.dumps(received).encode("utf-8"))
 
 
 if __name__ == "__main__":

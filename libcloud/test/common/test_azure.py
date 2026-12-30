@@ -41,6 +41,21 @@ class AzureConnectionTestCase(LibcloudTestCase):
 
         self.assertEqual(values[2], "")
 
+    def test_zero_content_length_is_blank_if_new_api_version(self):
+        headers = {"content-length": "0"}
+        method = "PUT"
+
+        for api_version, expected in [
+            ("2014-02-14", "0"),
+            ("2015-02-21", ""),
+            ("2018-11-09", ""),
+        ]:
+            self.conn.API_VERSION = api_version
+
+            values = self.conn._format_special_header_values(headers, method)
+
+            self.assertEqual(values[2], expected)
+
     def test_content_length_is_zero_if_write_and_old_api_version(self):
         headers = {}
         method = "PUT"

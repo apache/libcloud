@@ -158,6 +158,12 @@ Compute
 Storage
 ~~~~~~~
 
+- [Storage] Fix ``upload_object`` failing for empty files with S3, Azure Blobs
+  and other drivers which upload files directly. Empty files were sent using
+  chunked transfer encoding, which those services reject.
+  (GITHUB-1562)
+  [Mansur Akhmadi - @mansur-akhmadi]
+
 - [Local Storage] Skip objects outside the requested prefix before reading their
   filesystem metadata.
   (#2241)

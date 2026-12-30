@@ -263,6 +263,11 @@ class LibcloudConnection(LibcloudBaseConnection):
     def prepared_request(self, method, url, body=None, headers=None, raw=False, stream=False):
         headers = self._normalize_headers(headers=headers)
 
+        if self._is_empty_file(body):
+            # requests can't tell an empty file from a stream of unknown length and
+            # would use chunked encoding, which S3 and Azure Blobs reject
+            body = b""
+
         req = requests.Request(method, "".join([self.host, url]), data=body, headers=headers)
 
         prepped = self.session.prepare_request(req)
@@ -301,6 +306,23 @@ class LibcloudConnection(LibcloudBaseConnection):
     def close(self):  # pragma: no cover
         # return connection back to pool
         self.response.close()
+
+    def _is_empty_file(self, body):
+        """
+        Return True if the body is a seekable file without any content.
+
+        A file which has already been read, e.g. by a failed request which is
+        being retried, is not empty.
+        """
+        if not hasattr(body, "read") or not hasattr(body, "seekable") or not body.seekable():
+            return False
+
+        if body.tell() != 0:
+            return False
+
+        is_empty = not body.read(1)
+        body.seek(0)
+        return is_empty
 
     def _normalize_headers(self, headers):
         headers = headers or {}
