@@ -291,8 +291,8 @@ class BackupDriver(BaseDriver):
         """
         Creates a new backup target from an existing storage container
 
-        :param node: The Container to backup
-        :type  node: ``Container``
+        :param container: The Container to backup
+        :type  container: ``Container``
 
         :param type: Backup target type (Physical, Virtual, ...).
         :type type: :class:`BackupTargetType`
@@ -433,9 +433,6 @@ class BackupDriver(BaseDriver):
         """
         Resume a suspended backup job on a target
 
-        :param target: Backup target with the backup data
-        :type  target: Instance of :class:`.BackupTarget`
-
         :param job: Backup target job to resume
         :type  job: Instance of :class:`.BackupTargetJob`
 
@@ -447,9 +444,6 @@ class BackupDriver(BaseDriver):
         """
         Suspend a running backup job on a target
 
-        :param target: Backup target with the backup data
-        :type  target: Instance of :class:`.BackupTarget`
-
         :param job: Backup target job to suspend
         :type  job: Instance of :class:`.BackupTargetJob`
 
@@ -460,9 +454,6 @@ class BackupDriver(BaseDriver):
     def cancel_target_job(self, job):
         """
         Cancel a backup job on a target
-
-        :param target: Backup target with the backup data
-        :type  target: Instance of :class:`.BackupTarget`
 
         :param job: Backup target job to cancel
         :type  job: Instance of :class:`.BackupTargetJob`

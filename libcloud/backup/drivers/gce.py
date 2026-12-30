@@ -239,8 +239,8 @@ class GCEBackupDriver(BackupDriver):
         """
         Creates a new backup target from an existing storage container
 
-        :param node: The Container to backup
-        :type  node: ``Container``
+        :param container: The Container to backup
+        :type  container: ``Container``
 
         :param type: Backup target type (Physical, Virtual, ...).
         :type type: :class:`BackupTargetType`
