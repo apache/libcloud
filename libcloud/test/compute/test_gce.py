@@ -1994,6 +1994,17 @@ class GCENodeDriverTest(GoogleTestCase, TestCaseMixin):
         for d in destroyed:
             self.assertTrue(d)
 
+    def test_ex_destroy_multiple_nodes_timeout(self):
+        nodes = [self.driver.ex_get_node("lcnode-000")]
+
+        with self.assertRaises(Exception) as context:
+            self.driver.ex_destroy_multiple_nodes(nodes, timeout=0)
+
+        self.assertEqual(
+            str(context.exception),
+            "Timeout (0 sec) while waiting to delete multiple instances",
+        )
+
     def test_destroy_targethttpproxy(self):
         proxy = self.driver.ex_get_targethttpproxy("web-proxy")
         destroyed = proxy.destroy()

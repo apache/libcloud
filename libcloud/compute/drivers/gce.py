@@ -7737,7 +7737,9 @@ class GCENodeDriver(NodeDriver):
 
         while not complete:
             if time.time() - start_time >= timeout:
-                raise Exception("Timeout (%s sec) while waiting to delete " "multiple instances")
+                raise Exception(
+                    "Timeout (%s sec) while waiting to delete multiple instances" % timeout
+                )
             complete = True
 
             for status in status_list:

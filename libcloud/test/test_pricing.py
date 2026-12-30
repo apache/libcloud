@@ -61,8 +61,8 @@ class PricingTestCase(unittest.TestCase):
                 driver_name="bar",
                 pricing_file_path="inexistent.json",
             )
-        except AttributeError:
-            pass
+        except AttributeError as e:
+            self.assertEqual(str(e), "Invalid driver type: invalid_type")
         else:
             self.fail("Invalid driver_type provided, but an exception was not" " thrown")
 
