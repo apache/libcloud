@@ -229,6 +229,11 @@ Storage
 DNS
 ~~~
 
+- [DNSPod, LuaDNS] Populate ``Record.ttl`` from the provider response while
+  preserving the original value in ``Record.extra["ttl"]``.
+  (GITHUB-1536)
+  [Md Areeb Ahmed - @goatedAreeeb]
+
 - [DNS] Normalize zone and record names consistently across drivers. ``Record.name``
   is now relative to its zone, while ``Record.hostname`` and ``Record.fqdn`` expose
   the complete hostname without and with a trailing dot, respectively. DNS drivers

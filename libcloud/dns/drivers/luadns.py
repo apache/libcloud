@@ -283,6 +283,7 @@ class LuadnsDNSDriver(DNSDriver):
             name=item["name"],
             type=item["type"],
             data=item["content"],
+            ttl=item.get("ttl"),
             zone=zone,
             driver=self,
             extra=extra,

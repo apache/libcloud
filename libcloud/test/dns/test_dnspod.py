@@ -66,6 +66,7 @@ class DNSPodDNSTests(unittest.TestCase):
         )
         self.assertEqual(record.name, "www.test.com")
         self.assertEqual(record.hostname, "www.test.com.test.com")
+        self.assertIsNone(record.ttl)
 
     def test_list_zones_empty(self):
         DNSPodMockHttp.type = "EMPTY_ZONES_LIST"
@@ -181,6 +182,7 @@ class DNSPodDNSTests(unittest.TestCase):
         self.assertEqual(first_record.type, "A")
         self.assertEqual(first_record.name, "")
         self.assertEqual(first_record.id, "50")
+        self.assertEqual(first_record.ttl, 600)
 
     def test_get_record_success(self):
         DNSPodMockHttp.type = "GET_RECORD_SUCCESS"
@@ -197,6 +199,8 @@ class DNSPodDNSTests(unittest.TestCase):
         self.assertEqual(record.type, "A")
         self.assertEqual(record.name, "")
         self.assertEqual(record.data, "96.126.115.73")
+        self.assertEqual(record.ttl, 600)
+        self.assertEqual(record.extra["ttl"], "600")
 
     def test_delete_record_success(self):
         DNSPodMockHttp.type = "DELETE_RECORD_SUCCESS"
@@ -241,7 +245,7 @@ class DNSPodDNSTests(unittest.TestCase):
         self.assertEqual(record.id, "50")
         self.assertEqual(record.name, "")
         self.assertEqual(record.data, "96.126.115.73")
-        self.assertIsNone(record.ttl)
+        self.assertEqual(record.ttl, 600)
 
     def test_create_record_normalizes_fqdn(self):
         DNSPodMockHttp.type = "CREATE_RECORD_SUCCESS"

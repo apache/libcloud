@@ -176,6 +176,7 @@ class LuadnsTests(unittest.TestCase):
 
         record = records[0]
         self.assertEqual(record.id, "6683")
+        self.assertEqual(record.ttl, 86400)
         self.assertEqual(record.type, "NS")
         self.assertEqual(record.fqdn, "example.com.")
         self.assertEqual(record.data, "b.ns.luadns.net.")
@@ -208,6 +209,8 @@ class LuadnsTests(unittest.TestCase):
 
         self.assertEqual(record.id, "31")
         self.assertEqual(record.type, "MX")
+        self.assertEqual(record.ttl, 300)
+        self.assertEqual(record.extra["ttl"], 300)
         self.assertEqual(record.fqdn, "example.org.")
         self.assertEqual(record.data, "10 mail.example.com.")
 
@@ -253,7 +256,7 @@ class LuadnsTests(unittest.TestCase):
         self.assertEqual(record.id, "31")
         self.assertEqual(record.fqdn, "example.com.")
         self.assertEqual(record.data, "127.0.0.1")
-        self.assertIsNone(record.ttl)
+        self.assertEqual(record.ttl, 13)
 
     def test_record_already_exists_error(self):
         pass
