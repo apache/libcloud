@@ -322,11 +322,13 @@ class DNSPodDNSDriver(DNSDriver):
             # DNSPod returns the owner relative to the zone. Expand it before
             # Record applies its FQDN normalization to preserve dotted labels.
             name = zone._hostname_from_prefix(name)
+        ttl = item.get("ttl")
         record = Record(
             id=item.get("id"),
             name=name,
             type=item.get("type") or item.get("record_type"),
             data=item.get("value"),
+            ttl=int(ttl) if ttl is not None else None,
             zone=zone,
             driver=self,
             extra=extra,
