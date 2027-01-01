@@ -12,6 +12,51 @@ provider using the `Azure Resource Management`_ (ARM) API.
 Azure Virtual Machine service allows you to launch Windows and Linux virtual
 servers in many datacenters across the world.
 
+Driver capabilities
+-------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 17 15 23 45
+
+   * - Capability
+     - Support
+     - Interface
+     - Details
+   * - VM sizes
+     - Standard
+     - ``list_sizes``
+     - Queries Azure for the specified location. Pass a ``location`` or set
+       ``region`` when creating the driver.
+   * - VM images
+     - Standard
+     - ``list_images``
+     - The driver queries Azure for each unspecified level of the image
+       catalog. Supply ``ex_publisher``, ``ex_offer``, ``ex_sku`` or
+       ``ex_version`` to skip those lookups.
+   * - VM inventory
+     - Standard
+     - ``list_nodes``
+     - Set ``ex_fetch_nic=False`` to skip IP address lookups or
+       ``ex_fetch_power_state=False`` to report only the provisioning
+       state. Both options reduce API calls.
+   * - VM creation
+     - Standard
+     - ``create_node``
+     - Provide an existing network interface (``ex_nic``) or a network
+       (``ex_network``) on which to create one. Unless you enable managed
+       disks, supply ``ex_storage_account``.
+   * - VM shutdown
+     - Standard
+     - ``stop_node``
+     - Deallocates the VM by default. With ``ex_deallocate=False``, Azure
+       retains the hardware allocation and continues billing for it.
+   * - Resource groups
+     - Azure extension
+     - ``ex_list_resource_groups``
+     - Lists resource groups in the subscription. Pass a group name to
+       ``list_nodes(ex_resource_group=...)`` to limit the VM inventory.
+
 Connecting to Azure
 -------------------
 
